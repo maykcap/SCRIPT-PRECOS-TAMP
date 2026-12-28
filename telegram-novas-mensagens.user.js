@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Telegram Web - Chat fixo "Novas mensagens" + Rolagem automática
 // @namespace    riasso.tools
-// @version      8.3
+// @version      8.4
 // @description  Chat fixo no topo da lista com as mensagens novas e não lidas de todas as conversas (texto, links e fotos), mais rolagem automática
 // @updateURL    https://raw.githubusercontent.com/maykcap/SCRIPT-PRECOS-TAMP/main/telegram-novas-mensagens.user.js
 // @downloadURL  https://raw.githubusercontent.com/maykcap/SCRIPT-PRECOS-TAMP/main/telegram-novas-mensagens.user.js
@@ -2372,7 +2372,7 @@
         statusEl.textContent = 'Lista de conversas não encontrada';
       } else {
         const unreadN = chats.filter((c) => c.unread > 0).length;
-        let s = `Script v8.3 · Conversas: ${chats.length} · com não lidas: ${unreadN}${settings.dedupeOn ? ` · repetidas ignoradas: ${dupSkipped}` : ''}\n`;
+        let s = `Script v8.4 · Conversas: ${chats.length} · com não lidas: ${unreadN}${settings.dedupeOn ? ` · repetidas ignoradas: ${dupSkipped}` : ''}\n`;
         s += full ? 'Modo completo (fotos, links e formatação)' : `Modo prévia (só texto) — ${diagnose()}`;
         if (lastError) s += `\nÚltimo erro: ${lastError}`;
         statusEl.textContent = s;
@@ -4170,7 +4170,7 @@
    *   tgx-sync/epoch.json                "apagar preços" feito em qualquer computador vale para todos
    * Não vão para o repositório: chave do estoque, token do GitHub, som, velocidade da rolagem e o envio automático.
    * ------------------------------------------------------- */
-  const SY_VER = '8.3';
+  const SY_VER = '8.4';
   const SY_ROOT = 'tgx-sync';
   // configurações que acompanham você de um computador para o outro (o resto fica só em cada computador)
   const SY_KEYS = ['keywords', 'alertsOn', 'wholeWord', 'dedupeOn', 'dedupeMinutes', 'priceOn', 'minAlertOn',
@@ -5010,7 +5010,7 @@
     const t = (f, d = '?') => { try { const v = f(); return v === undefined ? d : v; } catch (e) { return 'erro: ' + ((e && e.message) || e); } };
     const kb = (n) => (n / 1024).toFixed(0) + ' KB';
     const L = [];
-    L.push(`Script v8.3 · ${new Date().toLocaleString('pt-BR')} · ${location.pathname}`);
+    L.push(`Script v8.4 · ${new Date().toLocaleString('pt-BR')} · ${location.pathname}`);
     L.push(`Navegador: ${navigator.userAgent}`);
     L.push('Gerenciador de scripts: ' + t(() => {
       if (typeof GM_info === 'undefined' || !GM_info) return 'GM_info indisponível';
