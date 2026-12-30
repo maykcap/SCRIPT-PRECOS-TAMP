@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Telegram Web - Chat fixo "Novas mensagens" + Rolagem automática
 // @namespace    riasso.tools
-// @version      8.5
+// @version      8.6
 // @description  Chat fixo no topo da lista com as mensagens novas e não lidas de todas as conversas (texto, links e fotos), mais rolagem automática
 // @updateURL    https://raw.githubusercontent.com/maykcap/SCRIPT-PRECOS-TAMP/main/telegram-novas-mensagens.user.js
 // @downloadURL  https://raw.githubusercontent.com/maykcap/SCRIPT-PRECOS-TAMP/main/telegram-novas-mensagens.user.js
@@ -307,7 +307,7 @@
     .tgx-chip button{background:none!important;height:auto;padding:0 5px;font-size:13px;opacity:.8}
     .tgx-chip button:hover{opacity:1}
     .tgx-chip.auto{background:#2f6b4a;padding-right:9px}
-    #tgx-stock-status,#tgx-hist-status,#tgx-autofwd-status,#tgx-sync-status,#tgx-diag-status{color:#7f91a4;font-size:11px;white-space:pre-line;word-break:break-word}
+    #tgx-stock-status,#tgx-hist-status,#tgx-autofwd-status,#tgx-sync-status,#tgx-feed-status,#tgx-diag-status{color:#7f91a4;font-size:11px;white-space:pre-line;word-break:break-word}
     #tgx-ctrl details{font-size:11px;color:#7f91a4}
     #tgx-ctrl summary{cursor:pointer;font-size:12px;color:#9fb0c0}
     #tgx-ctrl ol{list-style:decimal;margin:4px 0 0 16px;padding:0}
@@ -2252,6 +2252,7 @@
     }
     save();
     log('novas mensagens:', batch.length);
+    try { feedEnqueue(batch); } catch (e) { errlog('envio', e); }
     batch.forEach(alertFor);
     batch.forEach(minPriceAlert);
   }
@@ -2380,7 +2381,7 @@
         statusEl.textContent = 'Lista de conversas não encontrada';
       } else {
         const unreadN = chats.filter((c) => c.unread > 0).length;
-        let s = `Script v8.5 · Conversas: ${chats.length} · com não lidas: ${unreadN}${settings.dedupeOn ? ` · repetidas ignoradas: ${dupSkipped}` : ''}\n`;
+        let s = `Script v8.6 · Conversas: ${chats.length} · com não lidas: ${unreadN}${settings.dedupeOn ? ` · repetidas ignoradas: ${dupSkipped}` : ''}\n`;
         s += full ? 'Modo completo (fotos, links e formatação)' : `Modo prévia (só texto) — ${diagnose()}`;
         if (lastError) s += `\nÚltimo erro: ${lastError}`;
         statusEl.textContent = s;
@@ -2580,6 +2581,14 @@
         </ol>
       </details>
       <div class="hint">Vão para o GitHub: as palavras, as opções de alerta e de preço e o banco de preços (todos os computadores juntam os preços, nada se perde). Ficam só em cada computador: o token, a chave do estoque, o som, a velocidade da rolagem e o envio automático. Ligue o envio automático em UM computador só: se dois ficarem abertos juntos, a mesma mensagem é encaminhada duas vezes.</div>
+      <div class="sep"></div>
+      <div class="ttl">🌐 Enviar mensagens para a página web</div>
+      <label><input type="checkbox" id="tgx-feed-on"> Enviar todas as novas mensagens ao GitHub (mesmo repositório privado e token acima)</label>
+      <label><input type="checkbox" id="tgx-feed-photos"> Enviar as fotos (reduzidas para economizar espaço)</label>
+      <label><input type="checkbox" id="tgx-feed-people"> Incluir conversas com pessoas (por padrão só grupos e canais)</label>
+      <div class="r"><button id="tgx-feed-now">Enviar agora</button></div>
+      <div id="tgx-feed-status"></div>
+      <div class="hint">Cada mensagem nova vai com texto, links, foto e a avaliação do preço para o repositório PRIVADO, e a página web mostra tudo. Se o repositório for público, nada é enviado. O limite do GitHub é de cerca de 500 gravações por hora.</div>
       <div class="sep"></div>
       <div class="ttl">🧹 Mensagens repetidas</div>
       <label><input type="checkbox" id="tgx-price"> Avaliar se o preço compensa</label>
@@ -4178,7 +4187,7 @@
    *   tgx-sync/epoch.json                "apagar preços" feito em qualquer computador vale para todos
    * Não vão para o repositório: chave do estoque, token do GitHub, som, velocidade da rolagem e o envio automático.
    * ------------------------------------------------------- */
-  const SY_VER = '8.5';
+  const SY_VER = '8.6';
   const SY_ROOT = 'tgx-sync';
   // configurações que acompanham você de um computador para o outro (o resto fica só em cada computador)
   const SY_KEYS = ['keywords', 'alertsOn', 'wholeWord', 'dedupeOn', 'dedupeMinutes', 'priceOn', 'minAlertOn',
@@ -4366,8 +4375,8 @@
     if (r.status === 404) { delete SY.own[path]; if (SR.tree) SR.tree.delete(path); }
   }
   // cria ou troca um arquivo. Se o GitHub disser que o arquivo mudou, descobre a versão atual e tenta de novo.
-  async function syPut(path, obj, msg) {
-    const content = syB64(JSON.stringify(obj));
+  async function syPut(path, obj, msg) { return syPutB64(path, syB64(JSON.stringify(obj)), msg); }
+  async function syPutB64(path, content, msg) {
     let last = null;
     for (let a = 0; a < 4; a++) {
       const sha = (SR.tree && SR.tree.get(path)) || SY.own[path] || '';
@@ -4973,6 +4982,277 @@
   setInterval(guard('sync-painel', () => { if (SY.on) syPaint(); }), 30000);
 
   /* ---------------------------------------------------------
+   * ENVIO DAS NOVAS MENSAGENS PARA O GITHUB (alimenta a página web)
+   * Usa o MESMO repositório privado e o MESMO token da sincronização (tela "Sincronizar com o GitHub").
+   *   tgx-feed/<id do computador>/c<hora>.json   mensagens (em partes pequenas; só a parte aberta é reescrita)
+   *   tgx-feed/img/<id>.jpg                      fotos reduzidas
+   * Nunca vai para o repositório público: o repositório é conferido (se for público, não envia nada).
+   * ------------------------------------------------------- */
+  const FD_KEY = 'tgx_feed_v1';
+  const FD_ROOT = 'tgx-feed';
+  const FD_CHUNK_MAX = 60;        // mensagens por arquivo
+  const FD_Q_MAX = 600;           // fila máxima (se ficar offline muito tempo, as mais antigas são descartadas)
+  const FD_EVERY = 30000;         // no máximo uma gravação de mensagens a cada 30 s (o GitHub limita as gravações por hora)
+  const FD_BATCH = 15;            // mensagens por rodada
+  const FD_IMG_MAX = 1024;        // lado maior da foto, em pixels
+  const FD_IMG_Q = 0.72;          // qualidade do JPEG
+  const FD_ENT = new Set(['messageEntityBold', 'messageEntityItalic', 'messageEntityUnderline', 'messageEntityStrike',
+    'messageEntityCode', 'messageEntityPre', 'messageEntityBlockquote', 'messageEntitySpoiler', 'messageEntityTextUrl',
+    'messageEntityUrl', 'messageEntityEmail', 'messageEntityMention', 'messageEntityHashtag', 'messageEntityCashtag',
+    'messageEntityBotCommand']);
+
+  const FD = Object.assign({ on: false, photos: true, people: false, q: [], open: null, sent: 0, imgs: 0, dropped: 0, okAt: 0, err: '', lastW: 0 },
+    store.get(FD_KEY, {}) || {});
+  if (!Array.isArray(FD.q)) FD.q = [];
+  if (!FD.open || typeof FD.open.name !== 'string' || !Array.isArray(FD.open.msgs)) FD.open = null;
+  const FR = { fails: 0, retryAt: 0, force: false, msg: '' };
+  const fdSave = () => store.set(FD_KEY, FD);
+
+  const fdCut = (x, n) => String(x == null ? '' : x).slice(0, n);
+
+  // a mensagem do jeito que ela chegou (texto com formatação e links, foto, avaliação do preço)
+  function fdRec(m) {
+    const r = { u: fdCut(m.uid, 60), t: Math.round(m.time) || Date.now(), c: fdCut(m.title, 120), x: fdCut(m.text, 4096) };
+    if (m.sender) r.s = fdCut(m.sender, 80);
+    const ents = [];
+    (m.entities || []).forEach((e) => {
+      if (!e || !FD_ENT.has(e._) || !(e.length > 0) || ents.length >= 300) return;
+      const o = { _: e._.replace('messageEntity', ''), o: e.offset | 0, l: e.length | 0 };
+      if (e.url) o.u = fdCut(e.url, 1000);
+      ents.push(o);
+    });
+    if (ents.length) r.e = ents;
+    const md = m.media;
+    if (md) {
+      const o = { k: fdCut(md.kind, 12) };
+      if (md.label) o.l = fdCut(md.label, 200);
+      if (md.kind === 'webpage') { o.site = fdCut(md.site, 100); o.title = fdCut(md.title, 300); o.desc = fdCut(md.desc, 600); o.url = fdCut(md.url, 1000); }
+      r.m = o;
+    }
+    if (m.pv && m.pv.label) r.p = { c: ['good', 'ok', 'bad', 'new'].includes(m.pv.cls) ? m.pv.cls : 'new', l: fdCut(m.pv.label, 300) };
+    try {
+      const hits = m.alertKind === 'price' ? null : findHits(m.text, extraTexts(m));
+      const words = hits ? hits.words : (m.alertWords && m.alertWords.length ? m.alertWords : null);
+      if (words && words.length) r.h = words.slice(0, 10).map((w) => fdCut(w, 60));
+      if (m.alertKind === 'price') r.hp = 1;
+    } catch (e) { /* ignora */ }
+    return r;
+  }
+
+  const fdWantsImg = (m) => !!(m.peerId && m.mid && m.media &&
+    (m.media.kind === 'photo' || (m.media.kind === 'webpage' && m.media.hasPhoto) || ['video', 'sticker', 'file'].includes(m.media.kind)));
+
+  // chamado por addMessages com as mensagens realmente novas
+  function feedEnqueue(batch) {
+    if (!FD.on) return;
+    const have = new Set(FD.q.map((x) => x.rec.u));
+    batch.forEach((m) => {
+      try {
+        if (!FD.people && m.peerId > 0) return; // conversa com pessoa: só se você marcou
+        const rec = fdRec(m);
+        if (have.has(rec.u)) return;
+        have.add(rec.u);
+        FD.q.push({ rec, peerId: m.peerId || 0, mid: m.mid || 0, fid: fdCut(m.media && m.media.fileId, 40), img: FD.photos && fdWantsImg(m) ? 1 : 0, tries: 0 });
+      } catch (e) { errlog('envio: fila', e); }
+    });
+    if (FD.q.length > FD_Q_MAX) { FD.dropped += FD.q.length - FD_Q_MAX; FD.q.splice(0, FD.q.length - FD_Q_MAX); }
+    fdSave();
+    fdPaint();
+  }
+
+  /* ----- foto: baixa a maior versão e reduz ----- */
+  function fdBlobB64(blob) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
+      fr.onerror = () => reject(new Error('leitura da foto falhou'));
+      fr.readAsDataURL(blob);
+    });
+  }
+  async function fdShrink(blob) {
+    let bmp = null;
+    try { if (typeof createImageBitmap === 'function') bmp = await createImageBitmap(blob); } catch (e) { bmp = null; }
+    if (!bmp) { // sem como reduzir: só envia se já for pequena
+      if (blob.size > 700000) return null;
+      return { b64: await fdBlobB64(blob), w: 0, h: 0 };
+    }
+    const sc = Math.min(1, FD_IMG_MAX / Math.max(bmp.width, bmp.height));
+    if (sc === 1 && blob.type === 'image/jpeg' && blob.size <= 300000) {
+      const raw = { b64: await fdBlobB64(blob), w: bmp.width, h: bmp.height };
+      if (bmp.close) bmp.close();
+      return raw;
+    }
+    const w = Math.max(1, Math.round(bmp.width * sc)), h = Math.max(1, Math.round(bmp.height * sc));
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const cx = cv.getContext('2d');
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h);
+    cx.drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    const out = await new Promise((resolve) => cv.toBlob(resolve, 'image/jpeg', FD_IMG_Q));
+    if (!out) return null;
+    return { b64: await fdBlobB64(out), w, h };
+  }
+  // devolve { none: true } se a mensagem não tem imagem; lança erro se deu problema (para tentar de novo)
+  async function fdImage(it) {
+    const mm = await waitApi(20000);
+    let msg = await mm.appMessagesManager.getMessageByPeer(it.peerId, it.mid);
+    if (!msg || !msg.media) { const fr = await mm.appMessagesManager.reloadMessage(it.peerId, it.mid); if (fr) msg = fr; }
+    const media = msg && msg.media;
+    if (!media) return { none: true };
+    let obj = null, sizes = null;
+    if (media._ === 'messageMediaPhoto' && media.photo) { obj = media.photo; sizes = obj.sizes; }
+    else if (media._ === 'messageMediaDocument' && media.document) { obj = media.document; sizes = obj.thumbs; }
+    else if (media._ === 'messageMediaWebPage' && media.webpage && media.webpage.photo) { obj = media.webpage.photo; sizes = obj.sizes; }
+    const big = obj && biggest(sizes);
+    if (!big) return { none: true };
+    const url = await W.appDownloadManager.downloadMediaURL({ media: obj, thumb: big });
+    const blob = await (await fetch(url)).blob();
+    const sh = await fdShrink(blob);
+    return sh || { none: true };
+  }
+  const fdImgPath = (it) => `${FD_ROOT}/img/${(it.fid || it.rec.u).replace(/[^A-Za-z0-9_-]/g, '_')}.jpg`;
+
+  async function fdPutImg(path, b64) {
+    let last = null;
+    for (let a = 0; a < 2; a++) {
+      const body = { message: 'foto', content: b64 };
+      if (SR.branch && !SR.emptyRepo) body.branch = SR.branch;
+      await syPace();
+      last = await syCall('PUT', `/repos/${SY.repo}/contents/${syEnc(path)}`, body);
+      if (last.status === 200 || last.status === 201) { SR.emptyRepo = false; return { ok: true }; }
+      if (last.status === 422) {
+        let msg = '';
+        try { msg = String((JSON.parse(last.text) || {}).message || ''); } catch (e) { /* ignora */ }
+        if (/sha/i.test(msg)) return { ok: true, had: true }; // a foto já está no repositório
+      }
+      if (last.status === 409) { await bgSleep(1000 + Math.random() * 1500); continue; }
+      break;
+    }
+    return { err: syExplain(last) };
+  }
+
+  // grava as mensagens prontas na parte aberta (e abre outra quando enche)
+  async function fdWrite(done) {
+    let rest = done.slice();
+    while (rest.length) {
+      if (!FD.open || FD.open.msgs.length >= FD_CHUNK_MAX) FD.open = { name: `${FD_ROOT}/${SY.dev}/c${Date.now().toString(36)}.json`, msgs: [] };
+      const part = rest.slice(0, FD_CHUNK_MAX - FD.open.msgs.length);
+      const next = FD.open.msgs.concat(part);
+      const r = await syPut(FD.open.name, { v: 1, dev: SY.dev, name: SY.name, msgs: next }, 'mensagens ' + SY.name);
+      if (!r.ok) return r;
+      FD.open.msgs = next;
+      rest = rest.slice(part.length);
+      const ids = new Set(part.map((x) => x.u));
+      FD.q = FD.q.filter((x) => !ids.has(x.rec.u));
+      FD.sent += part.length;
+      if (next.length >= FD_CHUNK_MAX) { delete SY.own[FD.open.name]; if (SR.tree) SR.tree.delete(FD.open.name); }
+      fdSave();
+    }
+    return { ok: true };
+  }
+
+  async function fdCycle() {
+    if (!SR.checked) { const c = await syRepoCheck(); if (c.err) return c; }
+    const done = [];
+    let again = false;
+    for (const it of FD.q.slice(0, FD_BATCH)) {
+      if (it.img && FD.photos) {
+        let im = null, failed = false;
+        try { im = await withTimeout(fdImage(it), 40000); } catch (e) { failed = true; log('envio: foto falhou', e); }
+        if (failed) {
+          it.tries = (it.tries || 0) + 1;
+          if (it.tries < 3) { again = true; break; } // tenta de novo na próxima rodada, sem pular a ordem
+        } else if (im && im.b64) {
+          const path = fdImgPath(it);
+          const r = await fdPutImg(path, im.b64);
+          if (r.err) return r;
+          it.rec.i = path;
+          if (im.w) { it.rec.iw = im.w; it.rec.ih = im.h; }
+          FD.imgs++;
+        }
+      }
+      done.push(it.rec);
+    }
+    if (done.length) {
+      const r = await fdWrite(done);
+      if (!r.ok) return r;
+      FR.lastBatch = done.length;
+    }
+    FD.lastW = Date.now();
+    if (again) FR.retryAt = Date.now() + 20000;
+    return { ok: true };
+  }
+
+  async function fdTick() {
+    if (!FD.on || SR.busy || !SR.token || !SY.repo || !FD.q.length) return;
+    const now = Date.now();
+    if (now < FR.retryAt && !FR.force) return;
+    if (!FR.force && FD.q.length < FD_BATCH && now - FD.lastW < FD_EVERY) return;
+    SR.busy = true;
+    fdPaint();
+    try {
+      const r = await fdCycle();
+      if (r && r.err) {
+        FD.err = r.err; FR.fails++;
+        FR.retryAt = Math.max(SR.retryAt, Date.now() + Math.min(15 * 60000, SY_BACKOFF * 2 ** Math.min(FR.fails, 6)));
+      } else { FD.err = ''; FR.fails = 0; FD.okAt = Date.now(); }
+    } catch (e) {
+      errlog('envio', e);
+      FD.err = 'erro inesperado: ' + ((e && e.message) || e);
+      FR.fails++;
+      FR.retryAt = Date.now() + Math.min(15 * 60000, SY_BACKOFF * 2 ** Math.min(FR.fails, 6));
+    } finally {
+      FR.force = false; SR.busy = false;
+      sySave(); fdSave(); fdPaint();
+    }
+  }
+
+  /* ----- painel ----- */
+  const fdOnBox = ctrl.querySelector('#tgx-feed-on');
+  const fdPhotoBox = ctrl.querySelector('#tgx-feed-photos');
+  const fdPeopleBox = ctrl.querySelector('#tgx-feed-people');
+  const fdStatusEl = ctrl.querySelector('#tgx-feed-status');
+  function fdPaint() {
+    try {
+      const L = [];
+      if (!FD.on) L.push('Desligado.');
+      else if (!SY.repo || !SR.token) L.push('Preencha o repositório e o token na seção acima.');
+      else if (SR.busy && FD.q.length) L.push('⏳ Enviando…');
+      else if (FD.err) L.push('⚠️ ' + FD.err + (FR.fails > 1 ? ` (tentativa ${FR.fails})` : ''));
+      else if (FD.okAt) L.push('✓ Enviado ' + syAgo(FD.okAt));
+      else L.push('Aguardando a primeira mensagem nova…');
+      if (FR.msg) L.push(FR.msg);
+      if (FD.on) L.push(`${FD.q.length} na fila · ${FD.sent} mensagem(ns) e ${FD.imgs} foto(s) enviadas` + (FD.dropped ? ` · ${FD.dropped} descartada(s) (fila cheia)` : ''));
+      fdStatusEl.textContent = L.join('\n');
+    } catch (e) { /* ignora */ }
+  }
+  fdOnBox.checked = !!FD.on;
+  fdPhotoBox.checked = FD.photos !== false;
+  fdPeopleBox.checked = !!FD.people;
+  fdOnBox.addEventListener('change', (e) => {
+    FR.msg = '';
+    if (e.target.checked) {
+      if (!syCleanRepo(syRepoIn.value) || !SR.token) {
+        e.target.checked = false;
+        FR.msg = '⚠️ Preencha o repositório (usuario/nome) e o token na seção "Sincronizar com o GitHub" e clique em "Testar conexão".';
+        fdPaint();
+        return;
+      }
+      SY.repo = syCleanRepo(syRepoIn.value);
+      FD.on = true; FR.retryAt = 0; FD.err = '';
+    } else FD.on = false;
+    sySave(); fdSave(); fdPaint();
+  });
+  fdPhotoBox.addEventListener('change', (e) => { FD.photos = !!e.target.checked; fdSave(); });
+  fdPeopleBox.addEventListener('change', (e) => { FD.people = !!e.target.checked; fdSave(); });
+  ctrl.querySelector('#tgx-feed-now').addEventListener('click', () => {
+    if (!FD.on) { FR.msg = 'Ligue o envio primeiro.'; fdPaint(); return; }
+    FR.msg = ''; FR.force = true; FR.retryAt = 0; fdTick();
+  });
+  fdPaint();
+
+  /* ---------------------------------------------------------
    * ABA ESCONDIDA: o navegador deixa os temporizadores da página muito lentos (até 1 vez por minuto) quando a aba
    * não está à vista. Um temporizador dentro de um Worker não é segurado: ele acorda as tarefas principais
    * enquanto a aba está escondida. Com a aba à vista, nada muda (cada tarefa só roda se já estiver atrasada).
@@ -5018,7 +5298,7 @@
     const t = (f, d = '?') => { try { const v = f(); return v === undefined ? d : v; } catch (e) { return 'erro: ' + ((e && e.message) || e); } };
     const kb = (n) => (n / 1024).toFixed(0) + ' KB';
     const L = [];
-    L.push(`Script v8.5 · ${new Date().toLocaleString('pt-BR')} · ${location.pathname}`);
+    L.push(`Script v8.6 · ${new Date().toLocaleString('pt-BR')} · ${location.pathname}`);
     L.push(`Navegador: ${navigator.userAgent}`);
     L.push('Gerenciador de scripts: ' + t(() => {
       if (typeof GM_info === 'undefined' || !GM_info) return 'GM_info indisponível';
@@ -5111,4 +5391,5 @@
   setInterval(guard('seguir', followTick), 500);
   setInterval(guard('rolagem', autoScrollTick), CFG.scrollTick);
   loopEvery('sincronização', 10000, syTick);
+  loopEvery('envio', 8000, fdTick);
 })();

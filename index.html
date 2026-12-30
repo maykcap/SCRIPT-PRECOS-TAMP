@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Novas mensagens</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f5a623'/%3E%3Cpath d='M14 48V16h8l10 18 10-18h8v32h-7V30L32 46 21 30v18z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0e1621;color:#fff;--head:#17212b;--bubble:#182533;--sub:#7f91a4;--line:#0b121a;--link:#6ab3f3;--code:#0e1621;overflow:hidden}
+button,input{font:inherit}
+[hidden]{display:none!important}
+/* login */
+#login,#tokbox{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:#0e1621}
+.card{width:100%;max-width:360px;background:var(--head);border-radius:14px;padding:22px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+.card h1{font-size:19px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+.logo{width:34px;height:34px;border-radius:9px;background:#f5a623;display:inline-flex;align-items:center;justify-content:center;font-weight:800}
+.card p{color:var(--sub);margin:0 0 14px;font-size:13px}
+.card label.f{display:block;font-size:12px;color:var(--sub);margin:10px 0 3px}
+.card input[type=text],.card input[type=password]{width:100%;padding:10px 12px;border-radius:9px;border:1px solid #2b3a4a;background:#0e1621;color:#fff}
+.card .chk{display:flex;gap:8px;align-items:center;margin:12px 0;font-size:13px;color:#cfd8e1}
+.btn{border:0;border-radius:9px;padding:10px 14px;background:#2b7cd3;color:#fff;cursor:pointer}
+.btn:hover{background:#3a8ae0}
+.btn.full{width:100%}
+.btn.ghost{background:#243447}
+.err{color:#ff6b6b;font-size:13px;min-height:18px;margin-top:8px;white-space:pre-line}
+/* app */
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+#bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:var(--head);padding:8px 14px;border-bottom:1px solid var(--line)}
+#bar .t{font-weight:700;display:flex;align-items:center;gap:8px}
+#bar .st{color:var(--sub);font-size:12px}
+#bar .sp{flex:1}
+#bar label{display:flex;gap:6px;align-items:center;font-size:13px;cursor:pointer}
+#bar input[type=range]{width:110px}
+.sbtn{background:#243447;border:0;color:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:13px}
+.sbtn.on{background:#2b7cd3}
+#msgs{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px;display:flex;flex-direction:column;gap:6px;background:#0e1621}
+.empty{margin:auto;color:var(--sub);text-align:center}
+.more{align-self:center}
+.b{position:relative;align-self:flex-start;max-width:min(560px,calc(100% - 8px));background:var(--bubble);border-radius:12px;border-bottom-left-radius:4px;padding:6px 10px;box-shadow:0 1px 2px rgba(0,0,0,.2);overflow-wrap:anywhere}
+.from{font-weight:600;font-size:13px}
+.from .sd{color:var(--sub);font-weight:400;margin-left:6px}
+.hit{outline:2px solid #f5a623;outline-offset:1px}
+.hit.hp{outline-color:#3fb950}
+.hittag{font-size:12px;color:#f5a623;margin:2px 0}
+.price{display:block;margin:0 0 4px;font-size:12.5px;font-weight:600;line-height:1.35}
+.price.good{color:#4cd964}.price.ok{color:#f0b429}.price.bad{color:#ff6b6b}.price.new{color:var(--sub)}
+.b.pv{border:2px solid var(--pvc);padding:4px 8px}
+.pv-good{--pvc:#4cd964}.pv-ok{--pvc:#f0b429}.pv-bad{--pvc:#ff6b6b}.pv-new{--pvc:var(--sub)}
+.photo{display:block;margin:4px 0;border-radius:8px;overflow:hidden;background:#0e1621;min-height:60px;min-width:120px}
+.photo img{display:block;max-width:100%;max-height:520px;width:auto;height:auto}
+.photo .ph{padding:22px 12px;color:var(--sub);font-size:12px;text-align:center}
+.lbl{color:var(--sub);font-size:13px;margin:3px 0}
+.card2{border-left:3px solid var(--link);padding:2px 0 2px 8px;margin:4px 0}
+.card2 .s{color:var(--link);font-weight:600;font-size:13px}
+.card2 .d{color:var(--sub);font-size:13px}
+.text{white-space:pre-wrap;user-select:text}
+.text a,.card2 a{color:var(--link);text-decoration:none}
+.text a:hover{text-decoration:underline}
+.text code,.text pre{background:var(--code);border-radius:5px;padding:0 4px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.text pre{display:block;padding:6px 8px;overflow-x:auto}
+.text blockquote{margin:2px 0;padding-left:8px;border-left:3px solid var(--link);display:block}
+.tag{color:var(--link)}
+.spo{background:#44556a;color:transparent;border-radius:4px;cursor:pointer}.spo.sh{background:transparent;color:inherit}
+.meta{text-align:right;color:var(--sub);font-size:11px;margin-top:2px}
+#banner{position:fixed;left:50%;transform:translateX(-50%);top:8px;background:#2b7cd3;padding:8px 14px;border-radius:10px;z-index:9;font-size:13px}
+.hint{color:var(--sub);font-size:11px}
+</style>
+</head>
+<body>
+
+<div id="login" hidden>
+  <form class="card" id="lf" autocomplete="on">
+    <h1><span class="logo">M</span> Novas mensagens</h1>
+    <p>Entre para ver as mensagens.</p>
+    <label class="f" for="u">Usuário</label>
+    <input type="text" id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <label class="f" for="p">Senha</label>
+    <input type="password" id="p" name="password" autocomplete="current-password">
+    <label class="chk"><input type="checkbox" id="rem" checked> Salvar a senha (lembrar neste computador)</label>
+    <button class="btn full" type="submit">Entrar</button>
+    <div class="err" id="lerr"></div>
+  </form>
+</div>
+
+<div id="tokbox" hidden>
+  <form class="card" id="tf" autocomplete="off">
+    <h1>Conectar ao GitHub</h1>
+    <p>Só na primeira vez neste computador. O token fica guardado criptografado com a sua senha.</p>
+    <label class="f" for="repo">Repositório PRIVADO das mensagens (usuario/nome)</label>
+    <input type="text" id="repo" spellcheck="false" autocomplete="off">
+    <label class="f" for="tok">Token do GitHub (só leitura basta: Contents → Read)</label>
+    <input type="password" id="tok" autocomplete="off">
+    <button class="btn full" type="submit" style="margin-top:14px">Conectar</button>
+    <div class="err" id="terr"></div>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <div id="bar">
+    <span class="t"><span class="logo" style="width:26px;height:26px;font-size:14px">M</span>Novas mensagens</span>
+    <span class="st" id="st">Carregando…</span>
+    <span class="sp"></span>
+    <label title="Rolar para baixo sozinho (Ctrl+↓)"><button class="sbtn" id="bdn">▼ Rolar</button></label>
+    <label><button class="sbtn" id="bup">▲ Subir</button></label>
+    <label><input type="checkbox" id="follow"> Seguir novas</label>
+    <label>Velocidade <input type="range" id="spd" min="5" max="300" step="5"><span id="spdv" class="hint"></span></label>
+    <button class="sbtn" id="chg" title="Trocar repositório ou token">Token</button>
+    <button class="sbtn" id="out">Sair</button>
+  </div>
+  <div id="msgs"><div class="empty">Carregando…</div></div>
+</div>
+<div id="banner" hidden></div>
+
+<script>
+(function () {
+'use strict';
+var PAGE_VER = '1.0';
+var USER = 'mayk';
+var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
+var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
+var SALT_KEY = '8ccf4b13476cea7733ccc13357a7a91d';
+var ITER = 200000;
+var INIT_MSGS = 250;
+
+var $ = function (s) { return document.querySelector(s); };
+var enc = new TextEncoder(), dec = new TextDecoder();
+function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* ignora */ } return null; }
+function toB64(buf) { var a = new Uint8Array(buf), s = ''; for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); }
+function fromB64(s) { var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+function hex2(h) { return Uint8Array.from(h.match(/../g), function (x) { return parseInt(x, 16); }); }
+function toHex(buf) { return Array.from(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+
+/* ---------- senha e token ---------- */
+async function pbkdf(pw, saltHex) {
+  var k = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  return crypto.subtle.deriveBits({ name: 'PBKDF2', salt: hex2(saltHex), iterations: ITER, hash: 'SHA-256' }, k, 256);
+}
+async function checkLogin(user, pw) {
+  var h = toHex(await pbkdf(pw, SALT_PW));
+  var okU = user.trim().toLowerCase() === USER, okH = h === HASH_PW;
+  return okU && okH;
+}
+async function pwKey(pw) { return crypto.subtle.importKey('raw', await pbkdf(pw, SALT_KEY), 'AES-GCM', false, ['encrypt', 'decrypt']); }
+async function seal(key, text) {
+  var iv = crypto.getRandomValues(new Uint8Array(12));
+  var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, enc.encode(text));
+  return JSON.stringify({ iv: toB64(iv), ct: toB64(ct) });
+}
+async function unseal(key, json) {
+  var o = JSON.parse(json);
+  return dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(o.iv) }, key, fromB64(o.ct)));
+}
+// "lembrar neste computador": uma chave que não pode ser exportada fica no IndexedDB
+function idb() {
+  return new Promise(function (res, rej) {
+    var r = indexedDB.open('tgxp', 1);
+    r.onupgradeneeded = function () { r.result.createObjectStore('k'); };
+    r.onsuccess = function () { res(r.result); };
+    r.onerror = function () { rej(r.error); };
+  });
+}
+async function idbGet(k) { var d = await idb(); return new Promise(function (res, rej) { var q = d.transaction('k').objectStore('k').get(k); q.onsuccess = function () { res(q.result); }; q.onerror = function () { rej(q.error); }; }); }
+async function idbSet(k, v) { var d = await idb(); return new Promise(function (res, rej) { var t = d.transaction('k', 'readwrite'); t.objectStore('k').put(v, k); t.oncomplete = res; t.onerror = function () { rej(t.error); }; }); }
+async function idbDel(k) { var d = await idb(); return new Promise(function (res) { var t = d.transaction('k', 'readwrite'); t.objectStore('k').delete(k); t.oncomplete = res; t.onerror = res; }); }
+async function rememberToken(token) {
+  var key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  await idbSet('devkey', key);
+  ls('tgxp_rem', await seal(key, token));
+}
+async function recallToken() {
+  try {
+    var j = ls('tgxp_rem'); if (!j) return '';
+    var key = await idbGet('devkey'); if (!key) return '';
+    return await unseal(key, j);
+  } catch (e) { return ''; }
+}
+async function forget() { ls('tgxp_rem', null); try { await idbDel('devkey'); } catch (e) { /* ignora */ } }
+
+/* ---------- GitHub ---------- */
+var TOKEN = '', REPO = '', BRANCH = 'main';
+var etags = {};
+async function gh(path, opt) {
+  opt = opt || {};
+  var h = { Accept: opt.raw ? 'application/vnd.github.raw' : 'application/vnd.github+json', Authorization: 'Bearer ' + TOKEN, 'X-GitHub-Api-Version': '2022-11-28' };
+  var cached = etags[path];
+  if (opt.etag && cached) h['If-None-Match'] = cached.etag;
+  var r = await fetch('https://api.github.com' + path, { headers: h, cache: 'no-store' });
+  if (r.status === 304 && cached) return { status: 200, data: cached.data, same: true };
+  if (r.status === 401) { var e = new Error('token'); e.auth = true; throw e; }
+  if (opt.blob) return { status: r.status, blob: r.status === 200 ? await r.blob() : null };
+  var data = null;
+  try { data = r.status === 200 || r.status === 404 ? await r.json() : null; } catch (x) { data = null; }
+  if (opt.etag && r.status === 200) etags[path] = { etag: r.headers.get('etag') || '', data: data };
+  return { status: r.status, data: data, limited: r.status === 403 || r.status === 429 };
+}
+async function repoInfo() {
+  var r = await gh('/repos/' + REPO);
+  if (r.status === 404) throw new Error('Repositório não encontrado (confira o nome e se o token tem acesso a ele).');
+  if (r.status !== 200 || !r.data) throw new Error('O GitHub respondeu com erro ' + r.status + '.');
+  if (r.data.private !== true) throw new Error('Este repositório é PÚBLICO. Use o repositório privado das mensagens.');
+  BRANCH = r.data.default_branch || 'main';
+}
+
+/* ---------- mensagens ---------- */
+var msgs = new Map();      // uid -> registro
+var order = [];            // uids ordenados por (t, u)
+var nodes = new Map();
+var blobCache = new Map(); // sha -> true (já lido)
+var fileMsgs = new Map();  // caminho -> sha
+var cutoff = '';           // nome mais antigo carregado
+var olderPool = [];
+var lastOk = 0, loading = false, fail = 0;
+var msgsEl;
+
+function cmp(a, b) { return a.t - b.t || (a.u < b.u ? -1 : a.u > b.u ? 1 : 0); }
+async function listFiles() {
+  var top = await gh('/repos/' + REPO + '/contents/tgx-feed?ref=' + encodeURIComponent(BRANCH), { etag: true });
+  if (top.status === 404) return [];
+  if (top.status !== 200 || !Array.isArray(top.data)) throw new Error(top.limited ? 'Limite do GitHub: aguardando.' : 'Não consegui listar (erro ' + top.status + ').');
+  var files = [];
+  for (var i = 0; i < top.data.length; i++) {
+    var d = top.data[i];
+    if (d.type !== 'dir' || d.name === 'img' || !/^[A-Za-z0-9_-]+$/.test(d.name)) continue;
+    var l = await gh('/repos/' + REPO + '/contents/tgx-feed/' + d.name + '?ref=' + encodeURIComponent(BRANCH), { etag: true });
+    if (l.status === 200 && Array.isArray(l.data)) l.data.forEach(function (f) { if (f.type === 'file' && /^c[a-z0-9]+\.json$/.test(f.name)) files.push({ name: f.name, path: f.path, sha: f.sha }); });
+  }
+  files.sort(function (a, b) { return a.name < b.name ? 1 : a.name > b.name ? -1 : 0; });
+  return files;
+}
+async function loadFile(f) {
+  var r = await gh('/repos/' + REPO + '/git/blobs/' + f.sha);
+  if (r.status !== 200 || !r.data) return [];
+  var o = JSON.parse(dec.decode(fromB64(String(r.data.content).replace(/\s+/g, ''))));
+  var out = [];
+  (o && Array.isArray(o.msgs) ? o.msgs : []).forEach(function (m) { if (m && typeof m.u === 'string' && typeof m.t === 'number') out.push(m); });
+  fileMsgs.set(f.path, f.sha);
+  return out;
+}
+function addRecs(recs) {
+  var added = [];
+  recs.forEach(function (m) { if (!msgs.has(m.u)) { msgs.set(m.u, m); added.push(m); } });
+  if (!added.length) return 0;
+  added.sort(cmp);
+  added.forEach(function (m) { order.push(m.u); });
+  order.sort(function (a, b) { return cmp(msgs.get(a), msgs.get(b)); });
+  added.forEach(insertNode);
+  return added.length;
+}
+async function refresh(first) {
+  if (loading) return; loading = true;
+  try {
+    var files = await listFiles();
+    var todo = [];
+    if (first) {
+      var count = 0;
+      for (var i = 0; i < files.length; i++) {
+        if (count >= INIT_MSGS) { olderPool.push(files[i]); continue; }
+        todo.push(files[i]); count += 60;
+      }
+      cutoff = todo.length ? todo[todo.length - 1].name : '';
+    } else {
+      files.forEach(function (f) { if (fileMsgs.get(f.path) !== f.sha && f.name >= cutoff) todo.push(f); });
+    }
+    var all = [];
+    for (var j = 0; j < todo.length; j++) { var got = await loadFile(todo[j]); all = all.concat(got); }
+    if (first) { msgsEl.textContent = ''; }
+    var n = addRecs(all);
+    if (first && !order.length) msgsEl.innerHTML = '<div class="empty">Ainda não chegou nenhuma mensagem.<br><span class="hint">Elas aparecem aqui assim que o script enviar.</span></div>';
+    if (first) { addMoreBtn(); scrollEnd(); }
+    lastOk = Date.now(); fail = 0;
+    status();
+    return n;
+  } catch (e) {
+    if (e && e.auth) { status('Token recusado pelo GitHub. Clique em "Token" para trocar.'); }
+    else { fail++; status('⚠️ ' + (e.message || e)); }
+  } finally { loading = false; }
+}
+function status(err) {
+  var s = order.length + ' mensagens' + (lastOk ? ' · atualizado ' + ago(lastOk) : '');
+  $('#st').textContent = err || s;
+}
+function ago(t) { var s = Math.round((Date.now() - t) / 1000); return s < 20 ? 'agora' : s < 90 ? 'há ' + s + ' s' : 'há ' + Math.round(s / 60) + ' min'; }
+
+/* ---------- desenho das mensagens ---------- */
+var PAL = ['#e17076', '#eda86c', '#a695e7', '#7bc862', '#6ec9cb', '#65aadd', '#ee7aae'];
+function colorFor(n) { var h = 0; for (var i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; return PAL[h % PAL.length]; }
+function fmtTime(t) {
+  var d = new Date(t), now = new Date();
+  var hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  return d.toDateString() === now.toDateString() ? hm : ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + ' ' + hm;
+}
+function safeHref(u) { return /^(https?:|tg:|mailto:)/i.test(u) ? u : null; }
+function wrapEnt(node, en, full) {
+  var part = full.slice(en.o, en.o + en.l);
+  function wrap(tag, cls) { var el = document.createElement(tag); if (cls) el.className = cls; el.appendChild(node); return el; }
+  function link(href) {
+    var safe = href && safeHref(href); if (!safe) return node;
+    var a = wrap('a'); a.href = safe; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a;
+  }
+  switch (en._) {
+    case 'Bold': return wrap('b');
+    case 'Italic': return wrap('i');
+    case 'Underline': return wrap('u');
+    case 'Strike': return wrap('s');
+    case 'Code': return wrap('code');
+    case 'Pre': return wrap('pre');
+    case 'Blockquote': return wrap('blockquote');
+    case 'Spoiler': { var sp = wrap('span', 'spo'); sp.addEventListener('click', function () { sp.classList.toggle('sh'); }); return sp; }
+    case 'TextUrl': return link(en.u);
+    case 'Url': return link(/^[a-z][a-z0-9+.-]*:/i.test(part) ? part : 'https://' + part);
+    case 'Email': return link('mailto:' + part);
+    case 'Mention': return link('https://t.me/' + part.replace(/^@/, ''));
+    case 'Hashtag': case 'Cashtag': case 'BotCommand': return wrap('span', 'tag');
+    default: return node;
+  }
+}
+function renderRich(text, entities) {
+  var frag = document.createDocumentFragment();
+  var ents = (entities || []).filter(function (e) { return e && e.l > 0; });
+  var cuts = new Set([0, text.length]);
+  ents.forEach(function (e) { cuts.add(Math.min(e.o, text.length)); cuts.add(Math.min(e.o + e.l, text.length)); });
+  var pts = Array.from(cuts).sort(function (a, b) { return a - b; });
+  for (var i = 0; i < pts.length - 1; i++) {
+    var s = pts[i], e2 = pts[i + 1]; if (s === e2) continue;
+    var node = document.createTextNode(text.slice(s, e2));
+    ents.filter(function (en) { return en.o <= s && en.o + en.l >= e2; }).forEach(function (en) { node = wrapEnt(node, en, text); });
+    frag.appendChild(node);
+  }
+  return frag;
+}
+function div(cls, txt) { var d = document.createElement('div'); if (cls) d.className = cls; if (txt != null) d.textContent = txt; return d; }
+function bubble(m) {
+  var b = div('b');
+  var from = div('from'); from.style.color = colorFor(m.c || '');
+  from.textContent = m.c || '';
+  if (m.s) { var sd = document.createElement('span'); sd.className = 'sd'; sd.textContent = m.s; from.appendChild(sd); }
+  b.appendChild(from);
+  if (m.h && m.h.length) { b.classList.add('hit'); b.appendChild(div('hittag', '🔔 ' + m.h.join(', '))); }
+  if (m.hp) b.classList.add('hit', 'hp');
+  if (m.p && m.p.l) {
+    var c = ['good', 'ok', 'bad', 'new'].indexOf(m.p.c) >= 0 ? m.p.c : 'new';
+    b.classList.add('pv', 'pv-' + c);
+    b.appendChild(div('price ' + c, m.p.l));
+  }
+  if (m.i) b.appendChild(photoNode(m.i, m.iw, m.ih));
+  var md = m.m;
+  if (md) {
+    if (md.k === 'webpage') {
+      var card = div('card2');
+      if (md.site) card.appendChild(div('s', md.site));
+      if (md.title) { var tt = div('', md.title); tt.style.fontWeight = '600'; card.appendChild(tt); }
+      if (md.desc) card.appendChild(div('d', md.desc));
+      if (md.url && safeHref(md.url)) { var a = document.createElement('a'); a.href = md.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = md.url; a.className = 'd'; card.appendChild(a); }
+      b.appendChild(card);
+    } else if (md.l) b.appendChild(div('lbl', md.l));
+  }
+  if (m.x) { var tx = div('text'); tx.appendChild(renderRich(m.x, m.e)); b.appendChild(tx); }
+  b.appendChild(div('meta', fmtTime(m.t)));
+  return b;
+}
+function insertNode(m) {
+  if (nodes.has(m.u)) return;
+  var node = bubble(m); nodes.set(m.u, node);
+  var idx = order.indexOf(m.u), ref = null;
+  for (var i = idx + 1; i < order.length; i++) { var n = nodes.get(order[i]); if (n) { ref = n; break; } }
+  var emp = msgsEl.querySelector('.empty'); if (emp) emp.remove();
+  msgsEl.insertBefore(node, ref);
+}
+function addMoreBtn() {
+  var old = $('#more'); if (old) old.remove();
+  if (!olderPool.length) return;
+  var b = document.createElement('button'); b.id = 'more'; b.className = 'sbtn more'; b.textContent = 'Carregar mensagens mais antigas';
+  b.addEventListener('click', async function () {
+    b.disabled = true; b.textContent = 'Carregando…';
+    var h0 = msgsEl.scrollHeight, t0 = msgsEl.scrollTop;
+    try {
+      var take = olderPool.splice(0, 4), all = [];
+      for (var i = 0; i < take.length; i++) all = all.concat(await loadFile(take[i]));
+      if (take.length) cutoff = take[take.length - 1].name;
+      addRecs(all);
+    } catch (e) { status('⚠️ ' + (e.message || e)); }
+    b.remove(); msgsEl.insertBefore(b, msgsEl.firstChild); addMoreBtn();
+    var nb = $('#more'); if (nb) msgsEl.insertBefore(nb, msgsEl.firstChild);
+    msgsEl.scrollTop = t0 + (msgsEl.scrollHeight - h0);
+    status();
+  });
+  msgsEl.insertBefore(b, msgsEl.firstChild);
+}
+
+/* ---------- fotos (carregam quando chegam perto da tela) ---------- */
+var imgQ = [], imgActive = 0, imgUrls = new Map();
+var io = null;
+function photoNode(path, w, h) {
+  var box = div('photo');
+  if (w && h) { box.style.aspectRatio = w + ' / ' + h; box.style.maxWidth = Math.min(w, 520) + 'px'; }
+  var ph = div('ph', '🖼 carregando foto…'); box.appendChild(ph);
+  box._path = path;
+  if (!io) io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); queueImg(e.target); } }); }, { root: null, rootMargin: '1500px 0px' });
+  io.observe(box);
+  return box;
+}
+function queueImg(box) { imgQ.push(box); pumpImg(); }
+function pumpImg() {
+  while (imgActive < 3 && imgQ.length) {
+    var box = imgQ.shift(); imgActive++;
+    loadImg(box).then(function () {}, function () {}).then(function () { imgActive--; pumpImg(); });
+  }
+}
+async function loadImg(box) {
+  var path = box._path, ph = box.querySelector('.ph');
+  var url = imgUrls.get(path);
+  for (var a = 0; a < 3 && !url; a++) {
+    try {
+      var r = await gh('/repos/' + REPO + '/contents/' + path.split('/').map(encodeURIComponent).join('/') + '?ref=' + encodeURIComponent(BRANCH), { raw: true, blob: true });
+      if (r.blob) { url = URL.createObjectURL(new Blob([r.blob], { type: 'image/jpeg' })); imgUrls.set(path, url); }
+      else if (r.status === 404) { await new Promise(function (s) { setTimeout(s, 8000); }); }
+      else break;
+    } catch (e) { if (e && e.auth) break; await new Promise(function (s) { setTimeout(s, 3000); }); }
+  }
+  if (!url) { if (ph) ph.textContent = '🖼 foto indisponível'; return; }
+  var img = new Image(); img.alt = 'foto'; img.src = url; img.addEventListener('click', function () { window.open(url, '_blank'); });
+  box.textContent = ''; box.style.aspectRatio = ''; box.appendChild(img);
+}
+
+/* ---------- rolagem (igual à do script do Telegram) ---------- */
+var S = { speed: 40, follow: true, dir: null };
+try { var sv = JSON.parse(ls('tgxp_set') || '{}'); if (sv.speed) S.speed = sv.speed; if (typeof sv.follow === 'boolean') S.follow = sv.follow; } catch (e) { /* ignora */ }
+function saveSet() { ls('tgxp_set', JSON.stringify({ speed: S.speed, follow: S.follow })); }
+var acc = 0, lastT = 0, lastH = 0;
+function scrollEnd() { msgsEl.scrollTop = msgsEl.scrollHeight; }
+function tick() {
+  var now = performance.now(); var dt = lastT ? Math.min(now - lastT, 100) : 16; lastT = now;
+  if (!S.dir) { acc = 0; return; }
+  acc += (S.dir === 'down' ? 1 : -1) * S.speed * (dt / 1000);
+  var whole = Math.trunc(acc);
+  if (whole !== 0) { msgsEl.scrollTop += whole; acc -= whole; }
+}
+function followTick() {
+  if (!S.follow || S.dir) return;
+  if (msgsEl.scrollHeight !== lastH) { lastH = msgsEl.scrollHeight; msgsEl.scrollTo({ top: msgsEl.scrollHeight, behavior: 'smooth' }); }
+}
+function setDir(d) {
+  S.dir = d; acc = 0;
+  $('#bdn').classList.toggle('on', d === 'down'); $('#bup').classList.toggle('on', d === 'up');
+  $('#bdn').textContent = d === 'down' ? '■ Parar' : '▼ Rolar'; $('#bup').textContent = d === 'up' ? '■ Parar' : '▲ Subir';
+}
+
+/* ---------- atualização da própria página ---------- */
+async function checkVersion() {
+  try {
+    var r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    var j = await r.json();
+    if (j && typeof j.page === 'string' && j.page !== PAGE_VER) {
+      var last = Number(sessionStorage.getItem('tgxp_reload') || 0);
+      if (Date.now() - last < 5 * 60000) return; // evita reiniciar em loop se o cache do GitHub ainda estiver atrasado
+      sessionStorage.setItem('tgxp_reload', String(Date.now()));
+      var b = $('#banner'); b.textContent = 'Atualizando a página para a versão ' + j.page + '…'; b.hidden = false;
+      setTimeout(function () { location.replace(location.pathname + '?v=' + encodeURIComponent(j.page)); }, 800);
+    }
+  } catch (e) { /* ignora */ }
+}
+
+/* ---------- entrada ---------- */
+function show(id) { ['#login', '#tokbox', '#app'].forEach(function (x) { $(x).hidden = x !== id; }); }
+var currentPw = '';
+async function startApp() {
+  show('#app');
+  msgsEl = $('#msgs');
+  $('#spd').value = S.speed; $('#spdv').textContent = S.speed + ' px/s'; $('#follow').checked = S.follow;
+  $('#spd').addEventListener('input', function (e) { S.speed = Number(e.target.value); $('#spdv').textContent = S.speed + ' px/s'; saveSet(); });
+  $('#follow').addEventListener('change', function (e) { S.follow = e.target.checked; saveSet(); });
+  $('#bdn').addEventListener('click', function () { setDir(S.dir === 'down' ? null : 'down'); });
+  $('#bup').addEventListener('click', function () { setDir(S.dir === 'up' ? null : 'up'); });
+  msgsEl.addEventListener('wheel', function () { if (S.dir) setDir(null); }, { passive: true });
+  window.addEventListener('keydown', function (e) {
+    if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault(); if (e.repeat) return;
+    var d = e.key === 'ArrowDown' ? 'down' : 'up';
+    setDir(S.dir === d ? null : d);
+  }, true);
+  $('#out').addEventListener('click', async function () { await forget(); location.replace(location.pathname); });
+  $('#chg').addEventListener('click', function () { ls('tgxp_tok', null); forget().then(function () { location.replace(location.pathname); }); });
+  setInterval(tick, 16); setInterval(followTick, 500);
+  try { await repoInfo(); } catch (e) { if (e && e.auth) { status('Token recusado pelo GitHub. Clique em "Token" para trocar.'); } else { msgsEl.innerHTML = ''; msgsEl.appendChild(div('empty', String(e.message || e))); status('⚠️'); } return; }
+  await refresh(true);
+  setInterval(function () { if (!document.hidden || Date.now() - lastOk > 120000) refresh(false); status(); }, 45000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(false); });
+  setInterval(checkVersion, 120000); checkVersion();
+}
+async function enter(token) { TOKEN = token; REPO = ls('tgxp_repo') || ''; await startApp(); }
+
+async function needToken(pw) {
+  show('#tokbox'); $('#repo').value = ls('tgxp_repo') || '';
+  var key = await pwKey(pw);
+  $('#tf').onsubmit = async function (ev) {
+    ev.preventDefault();
+    var repo = $('#repo').value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, '').replace(/\/+$/, '');
+    var tok = $('#tok').value.trim(); var er = $('#terr'); er.textContent = '';
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !tok) { er.textContent = 'Preencha o repositório (usuario/nome) e o token.'; return; }
+    TOKEN = tok; REPO = repo;
+    try { await repoInfo(); } catch (e) { er.textContent = e.auth ? 'O GitHub não aceitou o token.' : String(e.message || e); TOKEN = ''; return; }
+    ls('tgxp_repo', repo); ls('tgxp_tok', await seal(key, tok));
+    if (ls('tgxp_wantrem') === '1') { try { await rememberToken(tok); } catch (x) { /* ignora */ } }
+    $('#tok').value = ''; await startApp();
+  };
+}
+async function boot() {
+  $('#u').value = ls('tgxp_user') || '';
+  var rt = await recallToken();
+  if (rt && ls('tgxp_repo')) { await enter(rt); return; }
+  show('#login');
+  $('#lf').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var er = $('#lerr'); er.textContent = '';
+    var u = $('#u').value, p = $('#p').value;
+    try {
+      if (!(await checkLogin(u, p))) { er.textContent = 'Usuário ou senha incorretos.'; return; }
+    } catch (e) { er.textContent = 'Este navegador não permite entrar aqui (precisa de https).'; return; }
+    ls('tgxp_user', u.trim()); currentPw = p;
+    var wantRem = $('#rem').checked; ls('tgxp_wantrem', wantRem ? '1' : '0');
+    var sealed = ls('tgxp_tok');
+    if (sealed && ls('tgxp_repo')) {
+      try {
+        var tok = await unseal(await pwKey(p), sealed);
+        if (wantRem) { try { await rememberToken(tok); } catch (x) { /* ignora */ } } else await forget();
+        await enter(tok); return;
+      } catch (e) { ls('tgxp_tok', null); }
+    }
+    await needToken(p);
+  });
+}
+boot();
+})();
+</script>
+</body>
+</html>
