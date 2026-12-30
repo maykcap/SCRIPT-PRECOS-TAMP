@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Telegram Web - Chat fixo "Novas mensagens" + Rolagem automática
 // @namespace    riasso.tools
-// @version      8.6
+// @version      8.7
 // @description  Chat fixo no topo da lista com as mensagens novas e não lidas de todas as conversas (texto, links e fotos), mais rolagem automática
 // @updateURL    https://raw.githubusercontent.com/maykcap/SCRIPT-PRECOS-TAMP/main/telegram-novas-mensagens.user.js
 // @downloadURL  https://raw.githubusercontent.com/maykcap/SCRIPT-PRECOS-TAMP/main/telegram-novas-mensagens.user.js
@@ -2381,7 +2381,7 @@
         statusEl.textContent = 'Lista de conversas não encontrada';
       } else {
         const unreadN = chats.filter((c) => c.unread > 0).length;
-        let s = `Script v8.6 · Conversas: ${chats.length} · com não lidas: ${unreadN}${settings.dedupeOn ? ` · repetidas ignoradas: ${dupSkipped}` : ''}\n`;
+        let s = `Script v8.7 · Conversas: ${chats.length} · com não lidas: ${unreadN}${settings.dedupeOn ? ` · repetidas ignoradas: ${dupSkipped}` : ''}\n`;
         s += full ? 'Modo completo (fotos, links e formatação)' : `Modo prévia (só texto) — ${diagnose()}`;
         if (lastError) s += `\nÚltimo erro: ${lastError}`;
         statusEl.textContent = s;
@@ -2586,9 +2586,10 @@
       <label><input type="checkbox" id="tgx-feed-on"> Enviar todas as novas mensagens ao GitHub (mesmo repositório privado e token acima)</label>
       <label><input type="checkbox" id="tgx-feed-photos"> Enviar as fotos (reduzidas para economizar espaço)</label>
       <label><input type="checkbox" id="tgx-feed-people"> Incluir conversas com pessoas (por padrão só grupos e canais)</label>
+      <label><input type="checkbox" id="tgx-feed-clean"> Apagar do GitHub as mensagens e fotos com mais de 24 horas (só as da página)</label>
       <div class="r"><button id="tgx-feed-now">Enviar agora</button></div>
       <div id="tgx-feed-status"></div>
-      <div class="hint">Cada mensagem nova vai com texto, links, foto e a avaliação do preço para o repositório PRIVADO, e a página web mostra tudo. Se o repositório for público, nada é enviado. O limite do GitHub é de cerca de 500 gravações por hora.</div>
+      <div class="hint">Cada mensagem nova vai com texto, links, foto e a avaliação do preço para o repositório PRIVADO, e a página web mostra tudo. Se o repositório for público, nada é enviado. Tudo com mais de 24 h é apagado do repositório (só a pasta da página). O limite do GitHub é de cerca de 500 gravações por hora.</div>
       <div class="sep"></div>
       <div class="ttl">🧹 Mensagens repetidas</div>
       <label><input type="checkbox" id="tgx-price"> Avaliar se o preço compensa</label>
@@ -4187,7 +4188,7 @@
    *   tgx-sync/epoch.json                "apagar preços" feito em qualquer computador vale para todos
    * Não vão para o repositório: chave do estoque, token do GitHub, som, velocidade da rolagem e o envio automático.
    * ------------------------------------------------------- */
-  const SY_VER = '8.6';
+  const SY_VER = '8.7';
   const SY_ROOT = 'tgx-sync';
   // configurações que acompanham você de um computador para o outro (o resto fica só em cada computador)
   const SY_KEYS = ['keywords', 'alertsOn', 'wholeWord', 'dedupeOn', 'dedupeMinutes', 'priceOn', 'minAlertOn',
@@ -4992,7 +4993,9 @@
   const FD_ROOT = 'tgx-feed';
   const FD_CHUNK_MAX = 60;        // mensagens por arquivo
   const FD_Q_MAX = 600;           // fila máxima (se ficar offline muito tempo, as mais antigas são descartadas)
-  const FD_EVERY = 30000;         // no máximo uma gravação de mensagens a cada 30 s (o GitHub limita as gravações por hora)
+  const FD_EVERY = 8000;          // no máximo uma gravação de mensagens a cada 8 s (o GitHub limita as gravações por hora)
+  const FD_KEEP = 24 * 3600000;   // o que tem mais de 24 h é apagado do GitHub
+  const FD_CLEAN_EVERY = 10 * 60000;
   const FD_BATCH = 15;            // mensagens por rodada
   const FD_IMG_MAX = 1024;        // lado maior da foto, em pixels
   const FD_IMG_Q = 0.72;          // qualidade do JPEG
@@ -5001,7 +5004,7 @@
     'messageEntityUrl', 'messageEntityEmail', 'messageEntityMention', 'messageEntityHashtag', 'messageEntityCashtag',
     'messageEntityBotCommand']);
 
-  const FD = Object.assign({ on: false, photos: true, people: false, q: [], open: null, sent: 0, imgs: 0, dropped: 0, okAt: 0, err: '', lastW: 0 },
+  const FD = Object.assign({ on: false, photos: true, people: false, clean: true, lastClean: 0, deleted: 0, cleanErr: '', q: [], open: null, sent: 0, imgs: 0, dropped: 0, okAt: 0, err: '', lastW: 0 },
     store.get(FD_KEY, {}) || {});
   if (!Array.isArray(FD.q)) FD.q = [];
   if (!FD.open || typeof FD.open.name !== 'string' || !Array.isArray(FD.open.msgs)) FD.open = null;
@@ -5184,7 +5187,91 @@
     return { ok: true };
   }
 
+  /* ----- limpeza: apaga do GitHub (só a pasta tgx-feed, nunca a sincronização) o que tem mais de 24 h ----- */
+  async function fdLs(path) {
+    const r = await syCall('GET', `/repos/${SY.repo}/contents/${syEnc(path)}` + (SR.branch ? '?ref=' + encodeURIComponent(SR.branch) : ''));
+    if (r.status === 404) return [];
+    if (r.status !== 200) return { err: syExplain(r) };
+    try { const j = JSON.parse(r.text); return Array.isArray(j) ? j : []; } catch (e) { return { err: 'resposta inesperada do GitHub' }; }
+  }
+  async function fdDel(path, sha) {
+    let last = null;
+    for (let a = 0; a < 2; a++) {
+      const body = { message: 'limpeza (mais de 24 h)', sha };
+      if (SR.branch) body.branch = SR.branch;
+      await syPace();
+      last = await syCall('DELETE', `/repos/${SY.repo}/contents/${syEnc(path)}`, body);
+      if (last.status === 200 || last.status === 404) return { ok: true };
+      if (last.status === 409 || last.status === 422) {
+        await bgSleep(1000);
+        const r = await syCall('GET', `/repos/${SY.repo}/contents/${syEnc(path)}` + (SR.branch ? '?ref=' + encodeURIComponent(SR.branch) : ''));
+        if (r.status === 404) return { ok: true };
+        try { sha = (JSON.parse(r.text) || {}).sha || sha; } catch (e) { /* ignora */ }
+        continue;
+      }
+      break;
+    }
+    return { err: syExplain(last) };
+  }
+  async function fdClean() {
+    if (!SR.checked) { const c = await syRepoCheck(); if (c.err) return c; }
+    const cutoff = Date.now() - FD_KEEP;
+    const top = await fdLs(FD_ROOT);
+    if (top.err) return top;
+    const imgDel = new Set();
+    for (const d of top) {
+      if (d.type !== 'dir' || d.name === 'img' || !/^[A-Za-z0-9_-]+$/.test(d.name)) continue;
+      const files = await fdLs(`${FD_ROOT}/${d.name}`);
+      if (files.err) return files;
+      for (const f of files) {
+        if (f.type !== 'file' || !/^c[a-z0-9]+\.json$/.test(f.name)) continue;
+        if (!(parseInt(f.name.slice(1), 36) < cutoff)) continue; // parte criada há menos de 24 h: não tem nada velho
+        const b = await syBlob(f.sha);
+        if (!b.obj || !Array.isArray(b.obj.msgs)) continue;
+        const old = b.obj.msgs.filter((m) => m && m.t < cutoff);
+        if (!old.length) continue;
+        const keep = b.obj.msgs.filter((m) => !(m && m.t < cutoff));
+        if (!keep.length) {
+          const r = await fdDel(f.path, f.sha);
+          if (r.err) return r;
+          old.forEach((m) => { if (m.i) imgDel.add(m.i); });
+          delete SY.own[f.path];
+          if (FD.open && FD.open.name === f.path) FD.open = null;
+          FD.deleted += old.length;
+        } else if (d.name === SY.dev) { // parte deste computador com mensagens velhas e novas: regrava só com as novas
+          SY.own[f.path] = f.sha;
+          const r = await syPut(f.path, Object.assign({}, b.obj, { msgs: keep }), 'limpeza (mais de 24 h)');
+          if (!r.ok) return r;
+          old.forEach((m) => { if (m.i) imgDel.add(m.i); });
+          if (FD.open && FD.open.name === f.path) FD.open.msgs = keep;
+          FD.deleted += old.length;
+        }
+      }
+    }
+    if (imgDel.size) {
+      const imgs = await fdLs(`${FD_ROOT}/img`);
+      if (imgs.err) return imgs;
+      const shaOf = new Map(imgs.map((x) => [`${FD_ROOT}/img/${x.name}`, x.sha]));
+      for (const p of imgDel) {
+        if (!/^tgx-feed\/img\/[A-Za-z0-9_-]+\.jpg$/.test(p) || !shaOf.has(p)) continue;
+        const r = await fdDel(p, shaOf.get(p));
+        if (r.err) return r;
+      }
+    }
+    FD.lastClean = Date.now();
+    return { ok: true };
+  }
+
   async function fdTick() {
+    if (FD.on && FD.clean && !SR.busy && SR.token && SY.repo && Date.now() - FD.lastClean >= FD_CLEAN_EVERY && Date.now() >= FR.retryAt) {
+      SR.busy = true;
+      try {
+        const r = await fdClean();
+        FD.cleanErr = r && r.err ? r.err : '';
+        if (r && r.err) FD.lastClean = Date.now() - FD_CLEAN_EVERY + 120000; // tenta de novo em 2 min
+      } catch (e) { errlog('envio: limpeza', e); FD.cleanErr = 'erro inesperado: ' + ((e && e.message) || e); FD.lastClean = Date.now() - FD_CLEAN_EVERY + 120000; }
+      finally { SR.busy = false; sySave(); fdSave(); fdPaint(); }
+    }
     if (!FD.on || SR.busy || !SR.token || !SY.repo || !FD.q.length) return;
     const now = Date.now();
     if (now < FR.retryAt && !FR.force) return;
@@ -5212,6 +5299,7 @@
   const fdOnBox = ctrl.querySelector('#tgx-feed-on');
   const fdPhotoBox = ctrl.querySelector('#tgx-feed-photos');
   const fdPeopleBox = ctrl.querySelector('#tgx-feed-people');
+  const fdCleanBox = ctrl.querySelector('#tgx-feed-clean');
   const fdStatusEl = ctrl.querySelector('#tgx-feed-status');
   function fdPaint() {
     try {
@@ -5223,13 +5311,15 @@
       else if (FD.okAt) L.push('✓ Enviado ' + syAgo(FD.okAt));
       else L.push('Aguardando a primeira mensagem nova…');
       if (FR.msg) L.push(FR.msg);
-      if (FD.on) L.push(`${FD.q.length} na fila · ${FD.sent} mensagem(ns) e ${FD.imgs} foto(s) enviadas` + (FD.dropped ? ` · ${FD.dropped} descartada(s) (fila cheia)` : ''));
+      if (FD.on && FD.clean && FD.cleanErr) L.push('⚠️ Limpeza: ' + FD.cleanErr);
+      if (FD.on) L.push(`${FD.q.length} na fila · ${FD.sent} mensagem(ns) e ${FD.imgs} foto(s) enviadas` + (FD.dropped ? ` · ${FD.dropped} descartada(s) (fila cheia)` : '') + (FD.clean ? ` · ${FD.deleted} apagada(s) com mais de 24 h` : ''));
       fdStatusEl.textContent = L.join('\n');
     } catch (e) { /* ignora */ }
   }
   fdOnBox.checked = !!FD.on;
   fdPhotoBox.checked = FD.photos !== false;
   fdPeopleBox.checked = !!FD.people;
+  fdCleanBox.checked = FD.clean !== false;
   fdOnBox.addEventListener('change', (e) => {
     FR.msg = '';
     if (e.target.checked) {
@@ -5245,6 +5335,7 @@
     sySave(); fdSave(); fdPaint();
   });
   fdPhotoBox.addEventListener('change', (e) => { FD.photos = !!e.target.checked; fdSave(); });
+  fdCleanBox.addEventListener('change', (e) => { FD.clean = !!e.target.checked; FD.lastClean = 0; fdSave(); });
   fdPeopleBox.addEventListener('change', (e) => { FD.people = !!e.target.checked; fdSave(); });
   ctrl.querySelector('#tgx-feed-now').addEventListener('click', () => {
     if (!FD.on) { FR.msg = 'Ligue o envio primeiro.'; fdPaint(); return; }
@@ -5298,7 +5389,7 @@
     const t = (f, d = '?') => { try { const v = f(); return v === undefined ? d : v; } catch (e) { return 'erro: ' + ((e && e.message) || e); } };
     const kb = (n) => (n / 1024).toFixed(0) + ' KB';
     const L = [];
-    L.push(`Script v8.6 · ${new Date().toLocaleString('pt-BR')} · ${location.pathname}`);
+    L.push(`Script v8.7 · ${new Date().toLocaleString('pt-BR')} · ${location.pathname}`);
     L.push(`Navegador: ${navigator.userAgent}`);
     L.push('Gerenciador de scripts: ' + t(() => {
       if (typeof GM_info === 'undefined' || !GM_info) return 'GM_info indisponível';
@@ -5391,5 +5482,5 @@
   setInterval(guard('seguir', followTick), 500);
   setInterval(guard('rolagem', autoScrollTick), CFG.scrollTick);
   loopEvery('sincronização', 10000, syTick);
-  loopEvery('envio', 8000, fdTick);
+  loopEvery('envio', 4000, fdTick);
 })();

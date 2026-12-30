@@ -118,7 +118,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '1.0';
+var PAGE_VER = '1.1';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -489,7 +489,7 @@ async function startApp() {
   setInterval(tick, 16); setInterval(followTick, 500);
   try { await repoInfo(); } catch (e) { if (e && e.auth) { status('Token recusado pelo GitHub. Clique em "Token" para trocar.'); } else { msgsEl.innerHTML = ''; msgsEl.appendChild(div('empty', String(e.message || e))); status('⚠️'); } return; }
   await refresh(true);
-  setInterval(function () { if (!document.hidden || Date.now() - lastOk > 120000) refresh(false); status(); }, 45000);
+  setInterval(function () { if (!document.hidden || Date.now() - lastOk > 120000) refresh(false); status(); }, 20000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(false); });
   setInterval(checkVersion, 120000); checkVersion();
 }
