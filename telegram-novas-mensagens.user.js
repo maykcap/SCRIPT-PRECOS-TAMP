@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Telegram Web - Chat fixo "Novas mensagens" + Rolagem automática
 // @namespace    riasso.tools
-// @version      8.7
+// @version      8.8
 // @description  Chat fixo no topo da lista com as mensagens novas e não lidas de todas as conversas (texto, links e fotos), mais rolagem automática
 // @updateURL    https://raw.githubusercontent.com/maykcap/SCRIPT-PRECOS-TAMP/main/telegram-novas-mensagens.user.js
 // @downloadURL  https://raw.githubusercontent.com/maykcap/SCRIPT-PRECOS-TAMP/main/telegram-novas-mensagens.user.js
@@ -307,12 +307,14 @@
     .tgx-chip button{background:none!important;height:auto;padding:0 5px;font-size:13px;opacity:.8}
     .tgx-chip button:hover{opacity:1}
     .tgx-chip.auto{background:#2f6b4a;padding-right:9px}
-    #tgx-stock-status,#tgx-hist-status,#tgx-autofwd-status,#tgx-sync-status,#tgx-feed-status,#tgx-diag-status{color:#7f91a4;font-size:11px;white-space:pre-line;word-break:break-word}
+    #tgx-stock-status,#tgx-hist-status,#tgx-autofwd-status,#tgx-sync-status,#tgx-feed-status,#tgx-bk-status,#tgx-diag-status{color:#7f91a4;font-size:11px;white-space:pre-line;word-break:break-word}
     #tgx-ctrl details{font-size:11px;color:#7f91a4}
     #tgx-ctrl summary{cursor:pointer;font-size:12px;color:#9fb0c0}
     #tgx-ctrl ol{list-style:decimal;margin:4px 0 0 16px;padding:0}
     #tgx-ctrl li{margin:3px 0;list-style:decimal}
     #tgx-notif{color:#7f91a4;font-size:11px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+    #tgx-blue-cover{position:fixed;inset:0;z-index:99998;background:#1a56db;display:none}
+    body.tgx-blue-on #tgx-toasts{display:none!important}
     #tgx-toasts{position:fixed;top:16px;right:16px;z-index:99999;display:flex;flex-direction:column;gap:8px}
     .tgx-toast{max-width:320px;background:#17212b;color:#fff;border-left:4px solid #f5a623;border-radius:8px;padding:10px 12px;
       box-shadow:0 6px 24px rgba(0,0,0,.45);cursor:pointer;font:13px/1.4 system-ui,sans-serif}
@@ -2381,7 +2383,7 @@
         statusEl.textContent = 'Lista de conversas não encontrada';
       } else {
         const unreadN = chats.filter((c) => c.unread > 0).length;
-        let s = `Script v8.7 · Conversas: ${chats.length} · com não lidas: ${unreadN}${settings.dedupeOn ? ` · repetidas ignoradas: ${dupSkipped}` : ''}\n`;
+        let s = `Script v8.8 · Conversas: ${chats.length} · com não lidas: ${unreadN}${settings.dedupeOn ? ` · repetidas ignoradas: ${dupSkipped}` : ''}\n`;
         s += full ? 'Modo completo (fotos, links e formatação)' : `Modo prévia (só texto) — ${diagnose()}`;
         if (lastError) s += `\nÚltimo erro: ${lastError}`;
         statusEl.textContent = s;
@@ -2534,6 +2536,7 @@
       <div id="tgx-chips"></div>
       <label><input type="checkbox" id="tgx-alerts"> Alertas ligados</label>
       <label><input type="checkbox" id="tgx-sound"> Tocar som</label>
+      <label title="Cobre toda a página do Telegram com uma tela azul. As mensagens ficam escondidas, mas o script continua funcionando por baixo."><input type="checkbox" id="tgx-blue"> 🟦 Tela azul (esconder as mensagens)</label>
       <label><input type="checkbox" id="tgx-whole"> Só palavra inteira</label>
       <div class="sep"></div>
       <div class="ttl">💰 Alertas de menor preço</div>
@@ -2581,6 +2584,11 @@
         </ol>
       </details>
       <div class="hint">Vão para o GitHub: as palavras, as opções de alerta e de preço e o banco de preços (todos os computadores juntam os preços, nada se perde). Ficam só em cada computador: o token, a chave do estoque, o som, a velocidade da rolagem e o envio automático. Ligue o envio automático em UM computador só: se dois ficarem abertos juntos, a mesma mensagem é encaminhada duas vezes.</div>
+      <div class="sep"></div>
+      <div class="ttl">💾 Configurações em outro computador</div>
+      <div class="r"><button id="tgx-bk-save">⬆️ Salvar no GitHub</button><button id="tgx-bk-load">⬇️ Baixar do GitHub</button></div>
+      <div id="tgx-bk-status"></div>
+      <div class="hint">Salva e baixa suas palavras, som, velocidade, histórico e o endereço e a chave da API do estoque, no repositório PRIVADO. Em um computador novo: preencha o repositório e o token acima (só isso), clique em "Baixar do GitHub" e pronto. O token do GitHub e o envio automático não são salvos.</div>
       <div class="sep"></div>
       <div class="ttl">🌐 Enviar mensagens para a página web</div>
       <label><input type="checkbox" id="tgx-feed-on"> Enviar todas as novas mensagens ao GitHub (mesmo repositório privado e token acima)</label>
@@ -3004,6 +3012,19 @@
   });
   alertsBox.addEventListener('change', (e) => { settings.alertsOn = e.target.checked; saveSettings(); });
   soundBox.addEventListener('change', (e) => { settings.sound = e.target.checked; saveSettings(); });
+  const blueBox = ctrl.querySelector('#tgx-blue');
+  const blueEl = document.createElement('div');
+  blueEl.id = 'tgx-blue-cover';
+  blueEl.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(blueEl);
+  function paintBlue() {
+    const on = !!settings.blueScreen;
+    blueBox.checked = on;
+    blueEl.style.display = on ? 'block' : 'none';
+    document.body.classList.toggle('tgx-blue-on', on);
+  }
+  blueBox.addEventListener('change', (e) => { settings.blueScreen = !!e.target.checked; saveSettings(); paintBlue(); });
+  paintBlue();
   wholeBox.addEventListener('change', (e) => { settings.wholeWord = e.target.checked; saveSettings(); });
 
   renderChips();
@@ -4188,7 +4209,7 @@
    *   tgx-sync/epoch.json                "apagar preços" feito em qualquer computador vale para todos
    * Não vão para o repositório: chave do estoque, token do GitHub, som, velocidade da rolagem e o envio automático.
    * ------------------------------------------------------- */
-  const SY_VER = '8.7';
+  const SY_VER = '8.8';
   const SY_ROOT = 'tgx-sync';
   // configurações que acompanham você de um computador para o outro (o resto fica só em cada computador)
   const SY_KEYS = ['keywords', 'alertsOn', 'wholeWord', 'dedupeOn', 'dedupeMinutes', 'priceOn', 'minAlertOn',
@@ -5344,6 +5365,94 @@
   fdPaint();
 
   /* ---------------------------------------------------------
+   * BACKUP DAS CONFIGURAÇÕES NO GITHUB (botões "Salvar" e "Baixar")
+   * Para instalar o script num computador novo sem configurar tudo de novo.
+   * Vai para o repositório PRIVADO (tgx-backup/config.json), inclusive o endereço e a chave da API do estoque.
+   * NUNCA vai o token do GitHub (ele é a chave que abre o repositório: digite uma vez em cada computador).
+   * O envio automático (encaminhar) também não vai, para dois computadores não encaminharem a mesma mensagem.
+   * ------------------------------------------------------- */
+  const BK_PATH = 'tgx-backup/config.json';
+  const BK_CLEAN = {
+    keywords: SY_CLEAN.keywords,
+    alertsOn: syBool, wholeWord: syBool, dedupeOn: syBool, priceOn: syBool, minAlertOn: syBool,
+    fwdOnlyGroups: syBool, fwdDropAuthor: syBool, histPeople: syBool, histOn: syBool,
+    sound: syBool, stockOn: syBool, autoFwdWords: syBool, autoFwdPrice: syBool,
+    dedupeMinutes: syInt(1, 120), histDays: syInt(0, 3650), speedPps: syInt(5, 400),
+    quickForwardName: SY_CLEAN.quickForwardName,
+    stockUrl: (v) => {
+      if (v === '') return '';
+      if (typeof v !== 'string' || v.length > 400) return undefined;
+      let u = null;
+      try { u = new URL(v); } catch (e) { return undefined; }
+      return u.protocol === 'https:' && /(^|\.)(supabase\.co|lovable\.app|lovableproject\.com)$/.test(u.hostname) ? v : undefined;
+    },
+    stockKey: (v) => (typeof v === 'string' && v.length <= 800 && !/\s/.test(v) ? v : undefined),
+  };
+  const bkStatus = ctrl.querySelector('#tgx-bk-status');
+  const bkSaveBtn = ctrl.querySelector('#tgx-bk-save');
+  const bkLoadBtn = ctrl.querySelector('#tgx-bk-load');
+  const bkSay = (t) => { bkStatus.textContent = t; };
+  const bkApi = (p) => `/repos/${SY.repo}/contents/${p}` + (SR.branch ? '?ref=' + encodeURIComponent(SR.branch) : '');
+
+  async function bkReady() {
+    const repo = syCleanRepo(syRepoIn.value);
+    if (!repo || !SR.token) return 'Preencha o repositório (usuario/nome) e o token na seção "Sincronizar com o GitHub" acima.';
+    if (repo !== SY.repo) { SY.repo = repo; SR.checked = false; sySave(); }
+    if (!SR.checked) { const c = await syRepoCheck(); if (c.err) return c.err; }
+    return '';
+  }
+  async function bkSave() {
+    if (SR.busy) { bkSay('Aguarde: o GitHub está ocupado com outro envio. Tente de novo em alguns segundos.'); return; }
+    SR.busy = true; bkSaveBtn.disabled = bkLoadBtn.disabled = true; bkSay('Salvando…');
+    try {
+      const bad = await bkReady();
+      if (bad) { bkSay('⚠️ ' + bad); return; }
+      const out = {};
+      Object.keys(BK_CLEAN).forEach((k) => { if (settings[k] !== undefined && BK_CLEAN[k](settings[k]) !== undefined) out[k] = settings[k]; });
+      const g = await syCall('GET', bkApi(BK_PATH));
+      if (g.status === 200) { try { SY.own[BK_PATH] = (JSON.parse(g.text) || {}).sha || ''; } catch (e) { /* ignora */ } }
+      const r = await syPut(BK_PATH, { v: 1, savedAt: Date.now(), from: SY.name || '', settings: out }, 'backup das configurações');
+      if (!r.ok) { bkSay('⚠️ ' + (r.err || 'não consegui salvar')); return; }
+      bkSay(`✓ ${Object.keys(out).length} configurações salvas no GitHub (${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}).`);
+    } catch (e) { errlog('backup: salvar', e); bkSay('⚠️ erro inesperado: ' + ((e && e.message) || e)); }
+    finally { SR.busy = false; bkSaveBtn.disabled = bkLoadBtn.disabled = false; sySave(); }
+  }
+  async function bkLoad() {
+    if (SR.busy) { bkSay('Aguarde: o GitHub está ocupado com outro envio. Tente de novo em alguns segundos.'); return; }
+    SR.busy = true; bkSaveBtn.disabled = bkLoadBtn.disabled = true; bkSay('Baixando…');
+    try {
+      const bad = await bkReady();
+      if (bad) { bkSay('⚠️ ' + bad); return; }
+      const r = await syCall('GET', bkApi(BK_PATH));
+      if (r.status === 404) { bkSay('Ainda não há configurações salvas neste repositório. Clique em "Salvar" no outro computador primeiro.'); return; }
+      if (r.status !== 200) { bkSay('⚠️ ' + syExplain(r)); return; }
+      let obj = null;
+      try { const j = JSON.parse(r.text); obj = JSON.parse(syUnB64(j.content)); } catch (e) { bkSay('⚠️ o arquivo de configurações está ilegível'); return; }
+      const src = obj && typeof obj === 'object' && obj.settings && typeof obj.settings === 'object' ? obj.settings : null;
+      if (!src) { bkSay('⚠️ o arquivo de configurações está vazio ou inválido'); return; }
+      const changed = [];
+      Object.keys(BK_CLEAN).forEach((k) => {
+        if (!(k in src)) return;
+        const v = BK_CLEAN[k](src[k]);
+        if (v === undefined) return;
+        settings[k] = v; changed.push(k);
+      });
+      saveSettings();
+      try {
+        syApplyUi(changed);
+        soundBox.checked = !!settings.sound;
+        speedBox.value = settings.speedPps; speedVal.textContent = settings.speedPps + ' px/s';
+        stockOnBox.checked = !!settings.stockOn; stockUrlIn.value = settings.stockUrl || ''; stockKeyIn.value = settings.stockKey || '';
+        stockErr = ''; syncStock(); paintStock();
+      } catch (e) { errlog('backup: atualizar painel', e); }
+      bkSay(`✓ ${changed.length} configurações baixadas` + (obj.from ? ` (salvas por "${String(obj.from).slice(0, 40)}")` : '') + '. Se algo não mudou na tela, recarregue o Telegram (F5).');
+    } catch (e) { errlog('backup: baixar', e); bkSay('⚠️ erro inesperado: ' + ((e && e.message) || e)); }
+    finally { SR.busy = false; bkSaveBtn.disabled = bkLoadBtn.disabled = false; sySave(); }
+  }
+  bkSaveBtn.addEventListener('click', bkSave);
+  bkLoadBtn.addEventListener('click', bkLoad);
+
+  /* ---------------------------------------------------------
    * ABA ESCONDIDA: o navegador deixa os temporizadores da página muito lentos (até 1 vez por minuto) quando a aba
    * não está à vista. Um temporizador dentro de um Worker não é segurado: ele acorda as tarefas principais
    * enquanto a aba está escondida. Com a aba à vista, nada muda (cada tarefa só roda se já estiver atrasada).
@@ -5389,7 +5498,7 @@
     const t = (f, d = '?') => { try { const v = f(); return v === undefined ? d : v; } catch (e) { return 'erro: ' + ((e && e.message) || e); } };
     const kb = (n) => (n / 1024).toFixed(0) + ' KB';
     const L = [];
-    L.push(`Script v8.7 · ${new Date().toLocaleString('pt-BR')} · ${location.pathname}`);
+    L.push(`Script v8.8 · ${new Date().toLocaleString('pt-BR')} · ${location.pathname}`);
     L.push(`Navegador: ${navigator.userAgent}`);
     L.push('Gerenciador de scripts: ' + t(() => {
       if (typeof GM_info === 'undefined' || !GM_info) return 'GM_info indisponível';

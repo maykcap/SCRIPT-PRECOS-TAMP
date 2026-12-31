@@ -28,16 +28,20 @@ button,input{font:inherit}
 .btn.ghost{background:#243447}
 .err{color:#ff6b6b;font-size:13px;min-height:18px;margin-top:8px;white-space:pre-line}
 /* app */
-#app{position:fixed;inset:0;display:flex;flex-direction:column}
-#bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:var(--head);padding:8px 14px;border-bottom:1px solid var(--line)}
-#bar .t{font-weight:700;display:flex;align-items:center;gap:8px}
-#bar .st{color:var(--sub);font-size:12px}
+#app{position:fixed;left:0;right:0;top:0;height:100%;height:100dvh;display:flex;flex-direction:column}
+#bar{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;background:var(--head);padding:3px 10px;min-height:32px;border-bottom:1px solid var(--line)}
+#bar .t{font-weight:700;font-size:14px;display:flex;align-items:center;gap:7px;white-space:nowrap}
+#bar .st{color:var(--sub);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
 #bar .sp{flex:1}
+#menu{padding:3px 10px;font-size:16px;line-height:1.2}
+#ctl{display:none;flex:1 0 100%;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:6px 0 4px}
+#bar.open #ctl{display:flex}
+@media (min-width:900px){#ctl{display:flex;flex:0 1 auto;padding:0}#menu{display:none}#bar{padding:6px 14px}}
 #bar label{display:flex;gap:6px;align-items:center;font-size:13px;cursor:pointer}
 #bar input[type=range]{width:110px}
 .sbtn{background:#243447;border:0;color:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:13px}
 .sbtn.on{background:#2b7cd3}
-#msgs{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px;display:flex;flex-direction:column;gap:6px;background:#0e1621}
+#msgs{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:#0e1621}
 .empty{margin:auto;color:var(--sub);text-align:center}
 .more{align-self:center}
 .b{position:relative;align-self:flex-start;max-width:min(560px,calc(100% - 8px));background:var(--bubble);border-radius:12px;border-bottom-left-radius:4px;padding:6px 10px;box-shadow:0 1px 2px rgba(0,0,0,.2);overflow-wrap:anywhere}
@@ -101,15 +105,19 @@ button,input{font:inherit}
 
 <div id="app" hidden>
   <div id="bar">
-    <span class="t"><span class="logo" style="width:26px;height:26px;font-size:14px">M</span>Novas mensagens</span>
+    <span class="t"><span class="logo" style="width:20px;height:20px;font-size:11px;border-radius:6px">M</span>Mensagens</span>
     <span class="st" id="st">Carregando…</span>
     <span class="sp"></span>
-    <label title="Rolar para baixo sozinho (Ctrl+↓)"><button class="sbtn" id="bdn">▼ Rolar</button></label>
-    <label><button class="sbtn" id="bup">▲ Subir</button></label>
-    <label><input type="checkbox" id="follow"> Seguir novas</label>
-    <label>Velocidade <input type="range" id="spd" min="5" max="300" step="5"><span id="spdv" class="hint"></span></label>
-    <button class="sbtn" id="chg" title="Trocar repositório ou token">Token</button>
-    <button class="sbtn" id="out">Sair</button>
+    <button class="sbtn" id="menu" aria-label="Abrir o menu" title="Menu">☰</button>
+    <div id="ctl">
+      <button class="sbtn" id="bdn" title="Rolar para baixo sozinho (Ctrl+↓)">▼ Rolar</button>
+      <button class="sbtn" id="bup" title="Rolar para cima sozinho (Ctrl+↑)">▲ Subir</button>
+      <label><input type="checkbox" id="follow"> Seguir novas</label>
+      <label>Velocidade <input type="range" id="spd" min="5" max="300" step="5"><span id="spdv" class="hint"></span></label>
+      <button class="sbtn" id="cpl" title="Copia um link que já abre tudo preenchido em outro aparelho">Copiar link de acesso</button>
+      <button class="sbtn" id="chg" title="Trocar repositório ou token">Token</button>
+      <button class="sbtn" id="out">Sair</button>
+    </div>
   </div>
   <div id="msgs"><div class="empty">Carregando…</div></div>
 </div>
@@ -118,13 +126,14 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '1.1';
+var PAGE_VER = '1.2';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
 var SALT_KEY = '8ccf4b13476cea7733ccc13357a7a91d';
 var ITER = 200000;
 var INIT_MSGS = 250;
+var DEFAULT_REPO = '';   // nome do repositório privado (não é segredo); o token NUNCA vai aqui
 
 var $ = function (s) { return document.querySelector(s); };
 var enc = new TextEncoder(), dec = new TextDecoder();
@@ -157,15 +166,15 @@ async function unseal(key, json) {
 // "lembrar neste computador": uma chave que não pode ser exportada fica no IndexedDB
 function idb() {
   return new Promise(function (res, rej) {
-    var r = indexedDB.open('tgxp', 1);
-    r.onupgradeneeded = function () { r.result.createObjectStore('k'); };
+    var r = indexedDB.open('tgxp', 2);
+    r.onupgradeneeded = function () { var d = r.result; if (!d.objectStoreNames.contains('k')) d.createObjectStore('k'); if (!d.objectStoreNames.contains('c')) d.createObjectStore('c'); };
     r.onsuccess = function () { res(r.result); };
     r.onerror = function () { rej(r.error); };
   });
 }
-async function idbGet(k) { var d = await idb(); return new Promise(function (res, rej) { var q = d.transaction('k').objectStore('k').get(k); q.onsuccess = function () { res(q.result); }; q.onerror = function () { rej(q.error); }; }); }
-async function idbSet(k, v) { var d = await idb(); return new Promise(function (res, rej) { var t = d.transaction('k', 'readwrite'); t.objectStore('k').put(v, k); t.oncomplete = res; t.onerror = function () { rej(t.error); }; }); }
-async function idbDel(k) { var d = await idb(); return new Promise(function (res) { var t = d.transaction('k', 'readwrite'); t.objectStore('k').delete(k); t.oncomplete = res; t.onerror = res; }); }
+async function idbGet(k, st) { st = st || 'k'; var d = await idb(); return new Promise(function (res, rej) { var q = d.transaction(st).objectStore(st).get(k); q.onsuccess = function () { res(q.result); }; q.onerror = function () { rej(q.error); }; }); }
+async function idbSet(k, v, st) { st = st || 'k'; var d = await idb(); return new Promise(function (res, rej) { var t = d.transaction(st, 'readwrite'); t.objectStore(st).put(v, k); t.oncomplete = res; t.onerror = function () { rej(t.error); }; }); }
+async function idbDel(k, st) { st = st || 'k'; var d = await idb(); return new Promise(function (res) { var t = d.transaction(st, 'readwrite'); t.objectStore(st).delete(k); t.oncomplete = res; t.onerror = res; }); }
 async function rememberToken(token) {
   var key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   await idbSet('devkey', key);
@@ -179,6 +188,7 @@ async function recallToken() {
   } catch (e) { return ''; }
 }
 async function forget() { ls('tgxp_rem', null); try { await idbDel('devkey'); } catch (e) { /* ignora */ } }
+async function wipeCache() { try { await idbDel('chunks', 'c'); if (window.caches) await caches.delete('tgxp-img'); } catch (e) { /* ignora */ } }
 
 /* ---------- GitHub ---------- */
 var TOKEN = '', REPO = '', BRANCH = 'main';
@@ -211,6 +221,7 @@ var order = [];            // uids ordenados por (t, u)
 var nodes = new Map();
 var blobCache = new Map(); // sha -> true (já lido)
 var fileMsgs = new Map();  // caminho -> sha
+var fileData = new Map();  // caminho -> {sha, msgs}  (também guardado no aparelho)
 var cutoff = '';           // nome mais antigo carregado
 var olderPool = [];
 var lastOk = 0, loading = false, fail = 0;
@@ -238,6 +249,7 @@ async function loadFile(f) {
   var out = [];
   (o && Array.isArray(o.msgs) ? o.msgs : []).forEach(function (m) { if (m && typeof m.u === 'string' && typeof m.t === 'number') out.push(m); });
   fileMsgs.set(f.path, f.sha);
+  fileData.set(f.path, { sha: f.sha, msgs: out });
   return out;
 }
 function addRecs(recs) {
@@ -250,12 +262,52 @@ function addRecs(recs) {
   added.forEach(insertNode);
   return added.length;
 }
+var saveT = 0;
+function saveCache() {
+  clearTimeout(saveT);
+  saveT = setTimeout(function () {
+    var o = {}; fileData.forEach(function (v, k) { o[k] = v; });
+    idbSet('chunks', { repo: REPO, files: o }, 'c').catch(function () { /* ignora */ });
+  }, 400);
+}
+async function loadCache() {
+  try {
+    var c = await idbGet('chunks', 'c');
+    if (!c || c.repo !== REPO || !c.files) return 0;
+    var all = [], names = [];
+    Object.keys(c.files).forEach(function (p) {
+      var f = c.files[p]; if (!f || !Array.isArray(f.msgs)) return;
+      fileData.set(p, f); fileMsgs.set(p, f.sha); all = all.concat(f.msgs); names.push(p.split('/').pop());
+    });
+    if (!names.length) return 0;
+    names.sort(); cutoff = names[0];
+    msgsEl.textContent = '';
+    var n = addRecs(all);
+    scrollEnd(); status('Mostrando o que estava salvo…');
+    return n;
+  } catch (e) { return 0; }
+}
+function dropMissing(files) {
+  var have = new Set(files.map(function (f) { return f.path; }));
+  var gone = [];
+  fileData.forEach(function (v, p) { if (!have.has(p)) gone.push(p); });
+  gone.forEach(function (p) {
+    var f = fileData.get(p);
+    f.msgs.forEach(function (m) {
+      msgs.delete(m.u); var nd = nodes.get(m.u); if (nd) nd.remove(); nodes.delete(m.u);
+      if (m.i) { imgUrls.delete(m.i); if (window.caches) caches.open('tgxp-img').then(function (c) { return c.delete(imgKey(m.i)); }).catch(function () {}); }
+    });
+    fileData.delete(p); fileMsgs.delete(p);
+  });
+  if (gone.length) { order = order.filter(function (u) { return msgs.has(u); }); saveCache(); }
+}
 async function refresh(first) {
   if (loading) return; loading = true;
   try {
     var files = await listFiles();
+    dropMissing(files);
     var todo = [];
-    if (first) {
+    if (first && !order.length) {
       var count = 0;
       for (var i = 0; i < files.length; i++) {
         if (count >= INIT_MSGS) { olderPool.push(files[i]); continue; }
@@ -263,14 +315,19 @@ async function refresh(first) {
       }
       cutoff = todo.length ? todo[todo.length - 1].name : '';
     } else {
-      files.forEach(function (f) { if (fileMsgs.get(f.path) !== f.sha && f.name >= cutoff) todo.push(f); });
+      files.forEach(function (f) {
+        if (fileMsgs.get(f.path) === f.sha) return;
+        if (!cutoff || f.name >= cutoff) todo.push(f);
+        else if (!fileMsgs.has(f.path) && !olderPool.some(function (o) { return o.path === f.path; })) olderPool.push(f);
+      });
     }
     var all = [];
     for (var j = 0; j < todo.length; j++) { var got = await loadFile(todo[j]); all = all.concat(got); }
-    if (first) { msgsEl.textContent = ''; }
+    if (first && !order.length) { msgsEl.textContent = ''; }
     var n = addRecs(all);
+    if (todo.length) saveCache();
     if (first && !order.length) msgsEl.innerHTML = '<div class="empty">Ainda não chegou nenhuma mensagem.<br><span class="hint">Elas aparecem aqui assim que o script enviar.</span></div>';
-    if (first) { addMoreBtn(); scrollEnd(); }
+    if (first) { addMoreBtn(); if (!order.length) status(); else scrollEnd(); }
     lastOk = Date.now(); fail = 0;
     status();
     return n;
@@ -393,6 +450,7 @@ function addMoreBtn() {
 
 /* ---------- fotos (carregam quando chegam perto da tela) ---------- */
 var imgQ = [], imgActive = 0, imgUrls = new Map();
+function imgKey(path) { return location.origin + '/__tgxp_img/' + encodeURIComponent(path); }
 var io = null;
 function photoNode(path, w, h) {
   var box = div('photo');
@@ -413,10 +471,19 @@ function pumpImg() {
 async function loadImg(box) {
   var path = box._path, ph = box.querySelector('.ph');
   var url = imgUrls.get(path);
+  if (!url && window.caches) {
+    try {
+      var hit = await (await caches.open('tgxp-img')).match(imgKey(path));
+      if (hit) { url = URL.createObjectURL(await hit.blob()); imgUrls.set(path, url); }
+    } catch (e) { /* ignora */ }
+  }
   for (var a = 0; a < 3 && !url; a++) {
     try {
       var r = await gh('/repos/' + REPO + '/contents/' + path.split('/').map(encodeURIComponent).join('/') + '?ref=' + encodeURIComponent(BRANCH), { raw: true, blob: true });
-      if (r.blob) { url = URL.createObjectURL(new Blob([r.blob], { type: 'image/jpeg' })); imgUrls.set(path, url); }
+      if (r.blob) {
+        url = URL.createObjectURL(new Blob([r.blob], { type: 'image/jpeg' })); imgUrls.set(path, url);
+        if (window.caches) { try { (await caches.open('tgxp-img')).put(imgKey(path), new Response(r.blob, { headers: { 'content-type': 'image/jpeg' } })); } catch (e) { /* ignora */ } }
+      }
       else if (r.status === 404) { await new Promise(function (s) { setTimeout(s, 8000); }); }
       else break;
     } catch (e) { if (e && e.auth) break; await new Promise(function (s) { setTimeout(s, 3000); }); }
@@ -472,6 +539,12 @@ async function startApp() {
   show('#app');
   msgsEl = $('#msgs');
   $('#spd').value = S.speed; $('#spdv').textContent = S.speed + ' px/s'; $('#follow').checked = S.follow;
+  $('#menu').addEventListener('click', function () { $('#bar').classList.toggle('open'); });
+  $('#cpl').addEventListener('click', function () {
+    var link = location.origin + location.pathname + '#r=' + encodeURIComponent(REPO) + '&k=' + encodeURIComponent(TOKEN);
+    var done = function (ok) { var b = $('#banner'); b.textContent = ok ? 'Link copiado. Quem tiver esse link consegue ler as mensagens: guarde só com você e não poste em lugar público.' : 'Não consegui copiar. Seu navegador bloqueou a área de transferência.'; b.hidden = false; setTimeout(function () { b.hidden = true; }, 6000); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(function () { done(true); }, function () { done(false); }); else done(false);
+  });
   $('#spd').addEventListener('input', function (e) { S.speed = Number(e.target.value); $('#spdv').textContent = S.speed + ' px/s'; saveSet(); });
   $('#follow').addEventListener('change', function (e) { S.follow = e.target.checked; saveSet(); });
   $('#bdn').addEventListener('click', function () { setDir(S.dir === 'down' ? null : 'down'); });
@@ -484,10 +557,11 @@ async function startApp() {
     var d = e.key === 'ArrowDown' ? 'down' : 'up';
     setDir(S.dir === d ? null : d);
   }, true);
-  $('#out').addEventListener('click', async function () { await forget(); location.replace(location.pathname); });
-  $('#chg').addEventListener('click', function () { ls('tgxp_tok', null); forget().then(function () { location.replace(location.pathname); }); });
+  $('#out').addEventListener('click', async function () { await forget(); await wipeCache(); location.replace(location.pathname); });
+  $('#chg').addEventListener('click', function () { ls('tgxp_tok', null); forget().then(wipeCache).then(function () { location.replace(location.pathname); }); });
   setInterval(tick, 16); setInterval(followTick, 500);
-  try { await repoInfo(); } catch (e) { if (e && e.auth) { status('Token recusado pelo GitHub. Clique em "Token" para trocar.'); } else { msgsEl.innerHTML = ''; msgsEl.appendChild(div('empty', String(e.message || e))); status('⚠️'); } return; }
+  await loadCache();
+  try { await repoInfo(); } catch (e) { if (e && e.auth) { status('Token recusado pelo GitHub. Clique em "Token" para trocar.'); } else { if (!order.length) { msgsEl.innerHTML = ''; msgsEl.appendChild(div('empty', String(e.message || e))); } status('⚠️ ' + String(e.message || e)); } return; }
   await refresh(true);
   setInterval(function () { if (!document.hidden || Date.now() - lastOk > 120000) refresh(false); status(); }, 20000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(false); });
@@ -495,12 +569,37 @@ async function startApp() {
 }
 async function enter(token) { TOKEN = token; REPO = ls('tgxp_repo') || ''; await startApp(); }
 
+function cleanRepo(x) { return String(x || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, '').replace(/\/+$/, ''); }
+// link de acesso (#r=usuario/repo&k=token): o que vem depois do # nunca vai para o servidor; é guardado e some da barra de endereço
+function takePending() {
+  try {
+    var h = location.hash || '';
+    if (h.indexOf('k=') < 0) return;
+    var p = new URLSearchParams(h.replace(/^#/, ''));
+    var rp = cleanRepo(p.get('r')), kk = (p.get('k') || '').trim();
+    history.replaceState(null, '', location.pathname + location.search);
+    if (/^[\w.-]+\/[\w.-]+$/.test(rp) && kk) sessionStorage.setItem('tgxp_pend', JSON.stringify({ r: rp, k: kk }));
+  } catch (e) { /* ignora */ }
+}
+async function adoptPending(pw) {
+  var raw = null; try { raw = sessionStorage.getItem('tgxp_pend'); } catch (e) { /* ignora */ }
+  if (!raw) return false;
+  var o = null; try { o = JSON.parse(raw); } catch (e) { return false; }
+  try { sessionStorage.removeItem('tgxp_pend'); } catch (e) { /* ignora */ }
+  TOKEN = o.k; REPO = o.r;
+  try { await repoInfo(); } catch (e) { TOKEN = ''; return false; }
+  var key = await pwKey(pw);
+  ls('tgxp_repo', REPO); ls('tgxp_tok', await seal(key, TOKEN));
+  if (ls('tgxp_wantrem') === '1') { try { await rememberToken(TOKEN); } catch (x) { /* ignora */ } }
+  await startApp();
+  return true;
+}
 async function needToken(pw) {
-  show('#tokbox'); $('#repo').value = ls('tgxp_repo') || '';
+  show('#tokbox'); $('#repo').value = ls('tgxp_repo') || DEFAULT_REPO;
   var key = await pwKey(pw);
   $('#tf').onsubmit = async function (ev) {
     ev.preventDefault();
-    var repo = $('#repo').value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, '').replace(/\/+$/, '');
+    var repo = cleanRepo($('#repo').value);
     var tok = $('#tok').value.trim(); var er = $('#terr'); er.textContent = '';
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !tok) { er.textContent = 'Preencha o repositório (usuario/nome) e o token.'; return; }
     TOKEN = tok; REPO = repo;
@@ -512,7 +611,9 @@ async function needToken(pw) {
 }
 async function boot() {
   $('#u').value = ls('tgxp_user') || '';
-  var rt = await recallToken();
+  takePending();
+  var hasPend = false; try { hasPend = !!sessionStorage.getItem('tgxp_pend'); } catch (e) { /* ignora */ }
+  var rt = hasPend ? '' : await recallToken();
   if (rt && ls('tgxp_repo')) { await enter(rt); return; }
   show('#login');
   $('#lf').addEventListener('submit', async function (ev) {
@@ -524,6 +625,7 @@ async function boot() {
     } catch (e) { er.textContent = 'Este navegador não permite entrar aqui (precisa de https).'; return; }
     ls('tgxp_user', u.trim()); currentPw = p;
     var wantRem = $('#rem').checked; ls('tgxp_wantrem', wantRem ? '1' : '0');
+    if (await adoptPending(p)) return;
     var sealed = ls('tgxp_tok');
     if (sealed && ls('tgxp_repo')) {
       try {
