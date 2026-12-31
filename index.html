@@ -150,7 +150,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '2.1';
+var PAGE_VER = '2.2';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -727,6 +727,20 @@ function setDir(d) {
   $('#bdn').classList.toggle('on', d === 'down'); $('#bup').classList.toggle('on', d === 'up');
   $('#bdn').textContent = d === 'down' ? '■ Parar' : '▼ Rolar'; $('#bup').textContent = d === 'up' ? '■ Parar' : '▲ Subir';
 }
+
+/* ---------- manter a tela acesa (Wake Lock; reativa ao voltar para a aba) ---------- */
+var wakeLock = null;
+async function keepAwake() {
+  try {
+    if (!('wakeLock' in navigator) || document.hidden || (wakeLock && !wakeLock.released)) return;
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', function () { wakeLock = null; });
+  } catch (e) { wakeLock = null; /* sem permissão/bateria fraca: tenta de novo depois */ }
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden) keepAwake(); });
+['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) { document.addEventListener(ev, keepAwake, { passive: true }); });
+setInterval(keepAwake, 30000);
+keepAwake();
 
 /* ---------- atualização da própria página ---------- */
 async function checkVersion() {
