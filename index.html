@@ -126,7 +126,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '1.4';
+var PAGE_VER = '1.5';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -283,7 +283,7 @@ async function loadCache() {
     names.sort(); cutoff = names[0];
     msgsEl.textContent = '';
     var n = addRecs(all);
-    status('Mostrando o que estava salvo…');
+    placeAtUnseen(); status('Mostrando o que estava salvo…');
     return n;
   } catch (e) { return 0; }
 }
@@ -327,7 +327,7 @@ async function refresh(first) {
     var n = addRecs(all);
     if (todo.length) saveCache();
     if (first && !order.length) msgsEl.innerHTML = '<div class="empty">Ainda não chegou nenhuma mensagem.<br><span class="hint">Elas aparecem aqui assim que o script enviar.</span></div>';
-    if (first) { addMoreBtn(); status(); }
+    if (first) { addMoreBtn(); placeAtUnseen(); status(); }
     lastOk = Date.now(); fail = 0;
     status();
     return n;
@@ -497,7 +497,34 @@ async function loadImg(box) {
 var S = { speed: 40, follow: false, dir: null };
 try { var sv = JSON.parse(ls('tgxp_set') || '{}'); if (sv.speed) S.speed = sv.speed; if (sv.v >= 2 && typeof sv.follow === 'boolean') S.follow = sv.follow; } catch (e) { /* ignora */ }
 function saveSet() { ls('tgxp_set', JSON.stringify({ v: 2, speed: S.speed, follow: S.follow })); }
-var userT = -1e9;   // última vez que você mexeu na tela (a rolagem espera uns segundos e volta sozinha)
+var userT = -1e9;   // última vez que o dedo tocou a tela (a rolagem espera uns segundos e volta sozinha)
+// ---- lembra até onde você leu (a mensagem mais adiante que já chegou à parte de baixo da tela)
+var seen = null, placed = false;
+try { seen = JSON.parse(ls('tgxp_seen') || 'null'); } catch (e) { seen = null; }
+function recAfter(m, k) { return k && (m.t > k.t || (m.t === k.t && m.u > k.u)); }
+function markSeen() {
+  if (document.hidden || !order.length || !placed) return;
+  var box = msgsEl.getBoundingClientRect().bottom, lo = 0, hi = order.length - 1, best = -1;
+  while (lo <= hi) {
+    var mid = (lo + hi) >> 1, nd = nodes.get(order[mid]);
+    if (!nd) { hi = mid - 1; continue; }
+    if (nd.getBoundingClientRect().bottom <= box + 1) { best = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  if (best < 0) return;
+  var m = msgs.get(order[best]);
+  if (m && (!seen || recAfter(m, seen))) { seen = { t: m.t, u: m.u }; ls('tgxp_seen', JSON.stringify(seen)); }
+}
+function placeAtUnseen() {
+  if (placed || !order.length) return;
+  placed = true;
+  if (!seen) return;                                   // primeira vez: começa do começo
+  var idx = -1;
+  for (var i = 0; i < order.length; i++) { if (recAfter(msgs.get(order[i]), seen)) { idx = i; break; } }
+  if (idx < 0) { scrollEnd(); return; }                 // já viu tudo: vai para o fim e acompanha o que chegar
+  var nd = nodes.get(order[idx]);
+  if (nd) msgsEl.scrollTop += nd.getBoundingClientRect().top - msgsEl.getBoundingClientRect().top - 6;
+}
+  // última vez que você mexeu na tela (a rolagem espera uns segundos e volta sozinha)
 var acc = 0, lastT = 0, lastH = 0;
 function scrollEnd() { msgsEl.scrollTop = msgsEl.scrollHeight; }
 function tick() {
@@ -563,7 +590,7 @@ async function startApp() {
   }, true);
   $('#out').addEventListener('click', async function () { await forget(); await wipeCache(); location.replace(location.pathname); });
   $('#chg').addEventListener('click', function () { ls('tgxp_tok', null); forget().then(wipeCache).then(function () { location.replace(location.pathname); }); });
-  setInterval(tick, 16); setInterval(followTick, 500);
+  setInterval(tick, 16); setInterval(followTick, 500); setInterval(markSeen, 800);
   await loadCache();
   setDir('down');   // ao abrir, já começa a rolar para baixo
   try { await repoInfo(); } catch (e) { if (e && e.auth) { status('Token recusado pelo GitHub. Clique em "Token" para trocar.'); } else { if (!order.length) { msgsEl.innerHTML = ''; msgsEl.appendChild(div('empty', String(e.message || e))); } status('⚠️ ' + String(e.message || e)); } return; }
