@@ -150,7 +150,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '1.8';
+var PAGE_VER = '1.9';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -397,6 +397,7 @@ async function refresh(first) {
   try {
     var files = await listFiles();
     pullWords();
+    pullSeen().then(function (adopted) { if (adopted && first && placed && userT < 0 && performance.now() < 25000) { placed = false; placeAtUnseen(); } });
     dropMissing(files);
     var todo = [];
     if (first && !order.length) {
@@ -653,7 +654,49 @@ function jumpUnseen() {
     }
   }
 }
-function tickSeen() { markSeen(); countUnseen(); }
+/* ---------- última mensagem vista, igual em todos os aparelhos (arquivo tgx-feed/seen.json; vale a mais adiantada) ---------- */
+var SYN = { sha: '', pushed: '', last: 0, busy: false, failUntil: 0, ready: false };
+var SEEN_URL = function () { return '/repos/' + REPO + '/contents/tgx-feed/seen.json'; };
+function seenKey(k) { return k ? k.t + '|' + k.u : ''; }
+function validSeen(o) { return o && typeof o.t === 'number' && typeof o.u === 'string' && o.u.length > 0 && o.u.length <= 80 ? { t: o.t, u: o.u } : null; }
+async function pullSeen() {
+  try {
+    var r = await gh(SEEN_URL() + '?ref=' + encodeURIComponent(BRANCH), { etag: true });
+    if (r.status === 404) { SYN.ready = true; return false; }
+    if (r.status !== 200 || !r.data) return false;
+    SYN.sha = r.data.sha || SYN.sha; SYN.ready = true;
+    if (r.same) return false;
+    var o = validSeen(JSON.parse(dec.decode(fromB64(String(r.data.content).replace(/\s+/g, '')))));
+    if (!o) return false;
+    SYN.pushed = seenKey(o);
+    if (!seen || recAfter(o, seen)) { seen = o; ls('tgxp_seen', JSON.stringify(seen)); countUnseen(); return true; }
+  } catch (e) { /* ignora */ }
+  return false;
+}
+async function pushSeen(force) {
+  if (!seen || !SYN.ready || SYN.busy || Date.now() < SYN.failUntil || seenKey(seen) === SYN.pushed) return;
+  if (!force && Date.now() - SYN.last < 8000) return;
+  SYN.busy = true; SYN.last = Date.now();
+  var snap = { t: seen.t, u: seen.u }, snapKey = seenKey(snap);
+  try {
+    for (var a = 0; a < 3; a++) {
+      var req = { message: 'última mensagem vista', content: toB64(enc.encode(JSON.stringify({ v: 1, t: snap.t, u: snap.u, at: Date.now(), by: 'página' }))), branch: BRANCH };
+      if (SYN.sha) req.sha = SYN.sha;
+      var r = await gh(SEEN_URL(), { method: 'PUT', body: JSON.stringify(req) });
+      if (r.status === 200 || r.status === 201) { SYN.sha = (r.data && r.data.content && r.data.content.sha) || ''; SYN.pushed = snapKey; delete etags[SEEN_URL() + '?ref=' + encodeURIComponent(BRANCH)]; return; }
+      if (r.status === 409 || r.status === 422) {
+        var g = await gh(SEEN_URL() + '?ref=' + encodeURIComponent(BRANCH));
+        SYN.sha = g.status === 200 && g.data ? g.data.sha : '';
+        if (g.status === 200 && g.data) { try { var o = validSeen(JSON.parse(dec.decode(fromB64(String(g.data.content).replace(/\s+/g, ''))))); if (o && recAfter(o, snap)) { if (recAfter(o, seen)) seen = o; ls('tgxp_seen', JSON.stringify(seen)); SYN.pushed = seenKey(o); countUnseen(); return; } } catch (e) { /* ignora */ } }
+        continue;
+      }
+      if (r.status === 403 || r.status === 404) { SYN.failUntil = Date.now() + 10 * 60000; return; }
+      await new Promise(function (s2) { setTimeout(s2, 1200); });
+    }
+  } catch (e) { /* ignora */ }
+  finally { SYN.busy = false; }
+}
+function tickSeen() { markSeen(); countUnseen(); pushSeen(false); }
 function placeAtUnseen() {
   if (placed || !order.length) return;
   placed = true;
@@ -745,7 +788,8 @@ async function startApp() {
   try { await repoInfo(); } catch (e) { if (e && e.auth) { status('Token recusado pelo GitHub. Clique em "Token" para trocar.'); } else { if (!order.length) { msgsEl.innerHTML = ''; msgsEl.appendChild(div('empty', String(e.message || e))); } status('⚠️ ' + String(e.message || e)); } return; }
   await refresh(true);
   setInterval(function () { if (!document.hidden || Date.now() - lastOk > 120000) refresh(false); status(); }, 20000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(false); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(false); else { markSeen(); pushSeen(true); } });
+  window.addEventListener('pagehide', function () { markSeen(); pushSeen(true); });
   setInterval(checkVersion, 120000); checkVersion();
 }
 async function enter(token) { TOKEN = token; REPO = ls('tgxp_repo') || ''; await startApp(); }
