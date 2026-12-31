@@ -68,7 +68,8 @@ button,input{font:inherit}
 .text pre{display:block;padding:6px 8px;overflow-x:auto}
 .text blockquote{margin:2px 0;padding-left:8px;border-left:3px solid var(--link);display:block}
 .tag{color:var(--link)}
-#alt{padding:3px 9px;font-size:13px}
+#alt,#unr{padding:3px 9px;font-size:13px}
+#unr{background:#2b7cd3;font-weight:600}
 #alt.on{background:#f5a623;color:#1a1a1a}
 #msgs.onlyalerts .b:not(.hit){display:none}
 #wbox{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:12px}
@@ -118,6 +119,7 @@ button,input{font:inherit}
     <span class="t"><span class="logo" style="width:20px;height:20px;font-size:11px;border-radius:6px">M</span>Mensagens</span>
     <span class="st" id="st">Carregando…</span>
     <span class="sp"></span>
+    <button class="sbtn" id="unr" title="Mensagens ainda não vistas (toque para ir até a primeira)" hidden>✉ 0</button>
     <button class="sbtn" id="alt" title="Mostrar só as mensagens com alerta">🔔 0</button>
     <button class="sbtn" id="menu" aria-label="Abrir o menu" title="Menu">☰</button>
     <div id="ctl">
@@ -148,7 +150,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '1.7';
+var PAGE_VER = '1.8';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -635,6 +637,23 @@ function markSeen() {
   var m = msgs.get(order[best]);
   if (m && (!seen || recAfter(m, seen))) { seen = { t: m.t, u: m.u }; ls('tgxp_seen', JSON.stringify(seen)); }
 }
+function countUnseen() {
+  var n = 0, k = seen || { t: -1, u: '' };
+  for (var i = order.length - 1; i >= 0; i--) { if (recAfter(msgs.get(order[i]), k)) n++; else break; }
+  var b = $('#unr'); if (b) { b.hidden = n === 0; b.textContent = '✉ ' + n; }
+  document.title = (n ? '(' + n + ') ' : '') + 'Novas mensagens';
+}
+function jumpUnseen() {
+  var k = seen || { t: -1, u: '' };
+  for (var i = 0; i < order.length; i++) {
+    if (recAfter(msgs.get(order[i]), k)) {
+      msgsEl.classList.remove('onlyalerts'); $('#alt').classList.remove('on'); ls('tgxp_onlyalerts', '0');
+      var nd = nodes.get(order[i]); if (nd) { userT = performance.now(); msgsEl.scrollTop += nd.getBoundingClientRect().top - msgsEl.getBoundingClientRect().top - 6; }
+      return;
+    }
+  }
+}
+function tickSeen() { markSeen(); countUnseen(); }
 function placeAtUnseen() {
   if (placed || !order.length) return;
   placed = true;
@@ -696,6 +715,7 @@ async function startApp() {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(function () { done(true); }, function () { done(false); }); else done(false);
   });
   compileWords();
+  $('#unr').addEventListener('click', jumpUnseen);
   $('#alt').addEventListener('click', function () { var on = !msgsEl.classList.contains('onlyalerts'); msgsEl.classList.toggle('onlyalerts', on); $('#alt').classList.toggle('on', on); ls('tgxp_onlyalerts', on ? '1' : '0'); });
   if (ls('tgxp_onlyalerts') === '1') { msgsEl.classList.add('onlyalerts'); $('#alt').classList.add('on'); }
   $('#wbtn').addEventListener('click', function () { $('#bar').classList.remove('open'); $('#wbox').hidden = false; paintWords(); wStatus(''); setTimeout(function () { $('#wadd').focus(); }, 50); });
@@ -719,7 +739,7 @@ async function startApp() {
   }, true);
   $('#out').addEventListener('click', async function () { await forget(); await wipeCache(); location.replace(location.pathname); });
   $('#chg').addEventListener('click', function () { ls('tgxp_tok', null); forget().then(wipeCache).then(function () { location.replace(location.pathname); }); });
-  setInterval(tick, 16); setInterval(followTick, 500); setInterval(markSeen, 800);
+  setInterval(tick, 16); setInterval(followTick, 500); setInterval(tickSeen, 800);
   await loadCache();
   setDir('down');   // ao abrir, já começa a rolar para baixo
   try { await repoInfo(); } catch (e) { if (e && e.auth) { status('Token recusado pelo GitHub. Clique em "Token" para trocar.'); } else { if (!order.length) { msgsEl.innerHTML = ''; msgsEl.appendChild(div('empty', String(e.message || e))); } status('⚠️ ' + String(e.message || e)); } return; }
