@@ -150,7 +150,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '1.9';
+var PAGE_VER = '2.1';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -581,13 +581,13 @@ function photoNode(path, w, h) {
   if (w && h) { box.style.aspectRatio = w + ' / ' + h; box.style.maxWidth = Math.min(w, 520) + 'px'; }
   var ph = div('ph', '🖼 carregando foto…'); box.appendChild(ph);
   box._path = path;
-  if (!io) io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); queueImg(e.target); } }); }, { root: null, rootMargin: '1500px 0px' });
+  if (!io) io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); queueImg(e.target); } }); }, { root: msgsEl, rootMargin: (window.matchMedia && matchMedia('(pointer: coarse)').matches ? '3000px 0px' : '1500px 0px') });   // a lista é que rola, então ela é a "tela": fotos de umas 5+ mensagens abaixo já vêm antes de aparecer
   io.observe(box);
   return box;
 }
 function queueImg(box) { imgQ.push(box); pumpImg(); }
 function pumpImg() {
-  while (imgActive < 3 && imgQ.length) {
+  while (imgActive < 4 && imgQ.length) {
     var box = imgQ.shift(); imgActive++;
     loadImg(box).then(function () {}, function () {}).then(function () { imgActive--; pumpImg(); });
   }
@@ -784,7 +784,8 @@ async function startApp() {
   $('#chg').addEventListener('click', function () { ls('tgxp_tok', null); forget().then(wipeCache).then(function () { location.replace(location.pathname); }); });
   setInterval(tick, 16); setInterval(followTick, 500); setInterval(tickSeen, 800);
   await loadCache();
-  setDir('down');   // ao abrir, já começa a rolar para baixo
+  // no computador começa rolando sozinha; no celular (tela de toque) fica parada até você tocar em ▼ Rolar
+  if (!(window.matchMedia && matchMedia('(pointer: coarse)').matches)) setDir('down');
   try { await repoInfo(); } catch (e) { if (e && e.auth) { status('Token recusado pelo GitHub. Clique em "Token" para trocar.'); } else { if (!order.length) { msgsEl.innerHTML = ''; msgsEl.appendChild(div('empty', String(e.message || e))); } status('⚠️ ' + String(e.message || e)); } return; }
   await refresh(true);
   setInterval(function () { if (!document.hidden || Date.now() - lastOk > 120000) refresh(false); status(); }, 20000);
