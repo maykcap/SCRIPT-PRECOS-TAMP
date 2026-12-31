@@ -126,14 +126,14 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '1.5';
+var PAGE_VER = '1.6';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
 var SALT_KEY = '8ccf4b13476cea7733ccc13357a7a91d';
 var ITER = 200000;
 var INIT_MSGS = 250;
-var DEFAULT_REPO = '';   // nome do repositório privado (não é segredo); o token NUNCA vai aqui
+var DEFAULT_REPO = 'maykcap/produtos-bot-telegram';   // nome do repositório privado (não é segredo); o token NUNCA vai aqui
 
 var $ = function (s) { return document.querySelector(s); };
 var enc = new TextEncoder(), dec = new TextDecoder();
