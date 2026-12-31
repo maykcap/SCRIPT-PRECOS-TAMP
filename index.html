@@ -30,9 +30,9 @@ button,input{font:inherit}
 /* app */
 #app{position:fixed;left:0;right:0;top:0;height:100%;height:100dvh;display:flex;flex-direction:column}
 #bar{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;background:var(--head);padding:3px 10px;min-height:32px;border-bottom:1px solid var(--line)}
-#bar .t{font-weight:700;font-size:14px;display:flex;align-items:center;gap:7px;white-space:nowrap}
-#bar .st{color:var(--sub);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
-#bar .sp{flex:1}
+#bar .t{font-weight:700;font-size:14px;display:flex;align-items:center;gap:7px;white-space:nowrap;flex:0 0 auto}
+#bar .st{color:var(--sub);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 0}
+#bar .sp{display:none}
 #menu{padding:3px 10px;font-size:16px;line-height:1.2}
 #ctl{display:none;flex:1 0 100%;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:6px 0 4px}
 #bar.open #ctl{display:flex}
@@ -68,6 +68,16 @@ button,input{font:inherit}
 .text pre{display:block;padding:6px 8px;overflow-x:auto}
 .text blockquote{margin:2px 0;padding-left:8px;border-left:3px solid var(--link);display:block}
 .tag{color:var(--link)}
+#alt{padding:3px 9px;font-size:13px}
+#alt.on{background:#f5a623;color:#1a1a1a}
+#msgs.onlyalerts .b:not(.hit){display:none}
+#wbox{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:12px}
+#wbox .card{max-width:420px;max-height:90%;overflow:auto}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;max-height:46vh;overflow:auto}
+.chip{background:#243447;border-radius:14px;padding:3px 4px 3px 10px;font-size:13px;display:inline-flex;gap:6px;align-items:center}
+.chip button{background:#35495f;border:0;color:#fff;border-radius:50%;width:20px;height:20px;line-height:18px;padding:0;cursor:pointer}
+.wrow{display:flex;gap:8px}
+.wrow input{flex:1;padding:9px 12px;border-radius:9px;border:1px solid #2b3a4a;background:#0e1621;color:#fff;min-width:0}
 .spo{background:#44556a;color:transparent;border-radius:4px;cursor:pointer}.spo.sh{background:transparent;color:inherit}
 .meta{text-align:right;color:var(--sub);font-size:11px;margin-top:2px}
 #banner{position:fixed;left:50%;transform:translateX(-50%);top:8px;background:#2b7cd3;padding:8px 14px;border-radius:10px;z-index:9;font-size:13px}
@@ -108,12 +118,14 @@ button,input{font:inherit}
     <span class="t"><span class="logo" style="width:20px;height:20px;font-size:11px;border-radius:6px">M</span>Mensagens</span>
     <span class="st" id="st">Carregando…</span>
     <span class="sp"></span>
+    <button class="sbtn" id="alt" title="Mostrar só as mensagens com alerta">🔔 0</button>
     <button class="sbtn" id="menu" aria-label="Abrir o menu" title="Menu">☰</button>
     <div id="ctl">
       <button class="sbtn" id="bdn" title="Rolar para baixo sozinho (Ctrl+↓)">▼ Rolar</button>
       <button class="sbtn" id="bup" title="Rolar para cima sozinho (Ctrl+↑)">▲ Subir</button>
       <label><input type="checkbox" id="follow"> Seguir novas</label>
       <label>Velocidade <input type="range" id="spd" min="5" max="300" step="5"><span id="spdv" class="hint"></span></label>
+      <button class="sbtn" id="wbtn" title="Adicionar ou tirar palavras de alerta">🔔 Palavras</button>
       <button class="sbtn" id="cpl" title="Copia um link que já abre tudo preenchido em outro aparelho">Copiar link de acesso</button>
       <button class="sbtn" id="chg" title="Trocar repositório ou token">Token</button>
       <button class="sbtn" id="out">Sair</button>
@@ -121,12 +133,22 @@ button,input{font:inherit}
   </div>
   <div id="msgs"><div class="empty">Carregando…</div></div>
 </div>
+<div id="wbox" hidden>
+  <div class="card">
+    <h1>🔔 Palavras de alerta</h1>
+    <p>As mudanças vão sozinhas para o script do Telegram e vice-versa.</p>
+    <div class="wrow"><input type="text" id="wadd" placeholder="nova palavra (ex.: jbl)" autocomplete="off" spellcheck="false"><button class="btn" id="wok">Adicionar</button></div>
+    <div class="chips" id="wchips"></div>
+    <div class="hint" id="wst"></div>
+    <button class="btn ghost full" id="wclose" style="margin-top:12px">Fechar</button>
+  </div>
+</div>
 <div id="banner" hidden></div>
 
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '1.6';
+var PAGE_VER = '1.7';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -198,7 +220,9 @@ async function gh(path, opt) {
   var h = { Accept: opt.raw ? 'application/vnd.github.raw' : 'application/vnd.github+json', Authorization: 'Bearer ' + TOKEN, 'X-GitHub-Api-Version': '2022-11-28' };
   var cached = etags[path];
   if (opt.etag && cached) h['If-None-Match'] = cached.etag;
-  var r = await fetch('https://api.github.com' + path, { headers: h, cache: 'no-store' });
+  var init = { headers: h, cache: 'no-store' };
+  if (opt.method) { init.method = opt.method; init.body = opt.body; h['Content-Type'] = 'application/json'; }
+  var r = await fetch('https://api.github.com' + path, init);
   if (r.status === 304 && cached) return { status: 200, data: cached.data, same: true };
   if (r.status === 401) { var e = new Error('token'); e.auth = true; throw e; }
   if (opt.blob) return { status: r.status, blob: r.status === 200 ? await r.blob() : null };
@@ -301,10 +325,76 @@ function dropMissing(files) {
   });
   if (gone.length) { order = order.filter(function (u) { return msgs.has(u); }); saveCache(); }
 }
+async function pullWords() {
+  try {
+    var r = await gh('/repos/' + REPO + '/contents/tgx-feed/words.json?ref=' + encodeURIComponent(BRANCH), { etag: true });
+    if (r.status === 404) { WORDS.sha = ''; if (!WORDS.loaded) { WORDS.loaded = true; compileWords(); repaintAlerts(); } return; }
+    if (r.status !== 200 || !r.data) return;
+    WORDS.sha = r.data.sha || WORDS.sha;
+    if (r.same) return;
+    var o = JSON.parse(dec.decode(fromB64(String(r.data.content).replace(/\s+/g, ''))));
+    if (o && Array.isArray(o.words) && typeof o.t === 'number' && (o.t > WORDS.t || !WORDS.loaded)) {
+      WORDS.list = o.words.filter(function (w) { return typeof w === 'string' && w.length > 0 && w.length <= 80; }).slice(0, 300);
+      WORDS.whole = !!o.whole; WORDS.t = o.t; WORDS.loaded = true;
+      ls('tgxp_words', JSON.stringify({ list: WORDS.list, whole: WORDS.whole, t: WORDS.t }));
+      compileWords(); repaintAlerts(); paintWords();
+    }
+  } catch (e) { /* ignora: tenta de novo na próxima */ }
+}
+var wSaving = false, wDirty = false;
+function wStatus(t) { var e = $('#wst'); if (e) e.textContent = t; }
+async function pushWords() {
+  if (wSaving) { wDirty = true; return; }
+  wSaving = true; wStatus('Salvando…');
+  try {
+    do {
+      wDirty = false;
+      var body = JSON.stringify({ v: 1, t: WORDS.t, by: 'página', whole: WORDS.whole, words: WORDS.list });
+      var done = false;
+      for (var a = 0; a < 3 && !done; a++) {
+        var req = { message: 'palavras de alerta', content: toB64(enc.encode(body)), branch: BRANCH };
+        if (WORDS.sha) req.sha = WORDS.sha;
+        var r = await gh('/repos/' + REPO + '/contents/tgx-feed/words.json', { method: 'PUT', body: JSON.stringify(req) });
+        if (r.status === 200 || r.status === 201) { WORDS.sha = (r.data && r.data.content && r.data.content.sha) || ''; done = true; delete etags['/repos/' + REPO + '/contents/tgx-feed/words.json?ref=' + encodeURIComponent(BRANCH)]; }
+        else if (r.status === 409 || r.status === 422) { var g = await gh('/repos/' + REPO + '/contents/tgx-feed/words.json?ref=' + encodeURIComponent(BRANCH)); WORDS.sha = g.status === 200 && g.data ? g.data.sha : ''; }
+        else if (r.status === 403 || r.status === 404) { wStatus('⚠️ O token não tem permissão para gravar (precisa de Contents: Read and write). A mudança vale só aqui.'); return; }
+        else { await new Promise(function (s2) { setTimeout(s2, 1500); }); }
+      }
+      if (!done) { wStatus('⚠️ Não consegui salvar no GitHub agora. Tento de novo na próxima mudança.'); return; }
+    } while (wDirty);
+    wStatus('✓ Salvo no GitHub. O script do Telegram pega em até 15 segundos.');
+  } catch (e) { wStatus('⚠️ ' + (e && e.message ? e.message : e)); }
+  finally { wSaving = false; }
+}
+function changeWords(list) {
+  WORDS.list = list.slice(0, 300); WORDS.t = Math.max(Date.now(), WORDS.t + 1); WORDS.loaded = true;
+  ls('tgxp_words', JSON.stringify({ list: WORDS.list, whole: WORDS.whole, t: WORDS.t }));
+  compileWords(); repaintAlerts(); paintWords(); pushWords();
+}
+function paintWords() {
+  var box = $('#wchips'); if (!box) return;
+  box.textContent = '';
+  if (!WORDS.list.length) { box.appendChild(div('hint', 'Nenhuma palavra ainda.')); return; }
+  WORDS.list.forEach(function (w, i) {
+    var c = document.createElement('span'); c.className = 'chip'; c.appendChild(document.createTextNode(w));
+    var x = document.createElement('button'); x.textContent = '×'; x.title = 'Tirar'; x.setAttribute('aria-label', 'Tirar ' + w);
+    x.addEventListener('click', function () { changeWords(WORDS.list.filter(function (_, j) { return j !== i; })); });
+    c.appendChild(x); box.appendChild(c);
+  });
+}
+function addWordsFromInput() {
+  var inp = $('#wadd'), parts = String(inp.value || '').split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(function (x) { return x && x.length <= 80; });
+  if (!parts.length) return;
+  var have = new Set(WORDS.list.map(function (w) { return fold(w).trim(); })), next = WORDS.list.slice();
+  parts.forEach(function (p) { var f = fold(p).trim(); if (f && !have.has(f)) { have.add(f); next.push(p); } });
+  inp.value = '';
+  if (next.length !== WORDS.list.length) changeWords(next);
+}
 async function refresh(first) {
   if (loading) return; loading = true;
   try {
     var files = await listFiles();
+    pullWords();
     dropMissing(files);
     var todo = [];
     if (first && !order.length) {
@@ -341,6 +431,37 @@ function status(err) {
   $('#st').textContent = err || s;
 }
 function ago(t) { var s = Math.round((Date.now() - t) / 1000); return s < 20 ? 'agora' : s < 90 ? 'há ' + s + ' s' : 'há ' + Math.round(s / 60) + ' min'; }
+
+/* ---------- palavras de alerta (sincronizadas com o script pelo arquivo tgx-feed/words.json) ---------- */
+var WORDS = { list: [], whole: false, t: 0, sha: '', loaded: false };
+try { var wv = JSON.parse(ls('tgxp_words') || 'null'); if (wv && Array.isArray(wv.list)) { WORDS.list = wv.list.filter(function (w) { return typeof w === 'string'; }).slice(0, 300); WORDS.whole = !!wv.whole; WORDS.t = Number(wv.t) || 0; WORDS.loaded = true; } } catch (e) { /* ignora */ }
+function fold(x) { return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+var wre = [];
+function compileWords() {
+  wre = WORDS.list.map(function (w) {
+    var f = fold(w).trim(); if (!f) return null;
+    var esc = f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    try { return { w: w, re: WORDS.whole ? new RegExp('(?<![\\p{L}\\p{N}])' + esc + '(?![\\p{L}\\p{N}])', 'u') : new RegExp(esc) }; } catch (e) { return null; }
+  }).filter(Boolean);
+}
+function hitsOf(m) {
+  if (!WORDS.loaded) return m.h || [];
+  var t = fold([m.x, m.m && m.m.title, m.m && m.m.desc, m.m && m.m.l].filter(Boolean).join('\n'));
+  var out = []; wre.forEach(function (o) { if (o.re.test(t)) out.push(o.w); });
+  return out;
+}
+function paintAlert(b, m) {
+  var hs = hitsOf(m);
+  b.classList.toggle('hit', hs.length > 0 || !!m.hp);
+  b.classList.toggle('hp', !!m.hp && !hs.length);
+  var tg = b._tag; if (tg) { tg.hidden = !hs.length; tg.textContent = hs.length ? '🔔 ' + hs.join(', ') : ''; }
+}
+var altT = 0;
+function countAlerts() {
+  clearTimeout(altT);
+  altT = setTimeout(function () { var n = msgsEl ? msgsEl.querySelectorAll('.b.hit').length : 0; $('#alt').textContent = '🔔 ' + n; }, 150);
+}
+function repaintAlerts() { nodes.forEach(function (nd, u) { var m = msgs.get(u); if (m) paintAlert(nd, m); }); countAlerts(); }
 
 /* ---------- desenho das mensagens ---------- */
 var PAL = ['#e17076', '#eda86c', '#a695e7', '#7bc862', '#6ec9cb', '#65aadd', '#ee7aae'];
@@ -396,8 +517,7 @@ function bubble(m) {
   from.textContent = m.c || '';
   if (m.s) { var sd = document.createElement('span'); sd.className = 'sd'; sd.textContent = m.s; from.appendChild(sd); }
   b.appendChild(from);
-  if (m.h && m.h.length) { b.classList.add('hit'); b.appendChild(div('hittag', '🔔 ' + m.h.join(', '))); }
-  if (m.hp) b.classList.add('hit', 'hp');
+  var tag = div('hittag'); tag.hidden = true; b.appendChild(tag); b._tag = tag;
   if (m.p && m.p.l) {
     var c = ['good', 'ok', 'bad', 'new'].indexOf(m.p.c) >= 0 ? m.p.c : 'new';
     b.classList.add('pv', 'pv-' + c);
@@ -417,11 +537,12 @@ function bubble(m) {
   }
   if (m.x) { var tx = div('text'); tx.appendChild(renderRich(m.x, m.e)); b.appendChild(tx); }
   b.appendChild(div('meta', fmtTime(m.t)));
+  paintAlert(b, m);
   return b;
 }
 function insertNode(m) {
   if (nodes.has(m.u)) return;
-  var node = bubble(m); nodes.set(m.u, node);
+  var node = bubble(m); nodes.set(m.u, node); countAlerts();
   var idx = order.indexOf(m.u), ref = null;
   for (var i = idx + 1; i < order.length; i++) { var n = nodes.get(order[i]); if (n) { ref = n; break; } }
   var emp = msgsEl.querySelector('.empty'); if (emp) emp.remove();
@@ -503,7 +624,7 @@ var seen = null, placed = false;
 try { seen = JSON.parse(ls('tgxp_seen') || 'null'); } catch (e) { seen = null; }
 function recAfter(m, k) { return k && (m.t > k.t || (m.t === k.t && m.u > k.u)); }
 function markSeen() {
-  if (document.hidden || !order.length || !placed) return;
+  if (document.hidden || !order.length || !placed || msgsEl.classList.contains('onlyalerts')) return;
   var box = msgsEl.getBoundingClientRect().bottom, lo = 0, hi = order.length - 1, best = -1;
   while (lo <= hi) {
     var mid = (lo + hi) >> 1, nd = nodes.get(order[mid]);
@@ -574,6 +695,14 @@ async function startApp() {
     var done = function (ok) { var b = $('#banner'); b.textContent = ok ? 'Link copiado. Quem tiver esse link consegue ler as mensagens: guarde só com você e não poste em lugar público.' : 'Não consegui copiar. Seu navegador bloqueou a área de transferência.'; b.hidden = false; setTimeout(function () { b.hidden = true; }, 6000); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(function () { done(true); }, function () { done(false); }); else done(false);
   });
+  compileWords();
+  $('#alt').addEventListener('click', function () { var on = !msgsEl.classList.contains('onlyalerts'); msgsEl.classList.toggle('onlyalerts', on); $('#alt').classList.toggle('on', on); ls('tgxp_onlyalerts', on ? '1' : '0'); });
+  if (ls('tgxp_onlyalerts') === '1') { msgsEl.classList.add('onlyalerts'); $('#alt').classList.add('on'); }
+  $('#wbtn').addEventListener('click', function () { $('#bar').classList.remove('open'); $('#wbox').hidden = false; paintWords(); wStatus(''); setTimeout(function () { $('#wadd').focus(); }, 50); });
+  $('#wclose').addEventListener('click', function () { $('#wbox').hidden = true; });
+  $('#wbox').addEventListener('click', function (e) { if (e.target === $('#wbox')) $('#wbox').hidden = true; });
+  $('#wok').addEventListener('click', addWordsFromInput);
+  $('#wadd').addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); addWordsFromInput(); } });
   $('#spd').addEventListener('input', function (e) { S.speed = Number(e.target.value); $('#spdv').textContent = S.speed + ' px/s'; saveSet(); });
   $('#follow').addEventListener('change', function (e) { S.follow = e.target.checked; saveSet(); });
   $('#bdn').addEventListener('click', function () { setDir(S.dir === 'down' ? null : 'down'); });

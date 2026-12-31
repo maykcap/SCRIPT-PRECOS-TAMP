@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Telegram Web - Chat fixo "Novas mensagens" + Rolagem automática
 // @namespace    riasso.tools
-// @version      8.8
+// @version      8.9
 // @description  Chat fixo no topo da lista com as mensagens novas e não lidas de todas as conversas (texto, links e fotos), mais rolagem automática
 // @updateURL    https://raw.githubusercontent.com/maykcap/SCRIPT-PRECOS-TAMP/main/telegram-novas-mensagens.user.js
 // @downloadURL  https://raw.githubusercontent.com/maykcap/SCRIPT-PRECOS-TAMP/main/telegram-novas-mensagens.user.js
@@ -2383,7 +2383,7 @@
         statusEl.textContent = 'Lista de conversas não encontrada';
       } else {
         const unreadN = chats.filter((c) => c.unread > 0).length;
-        let s = `Script v8.8 · Conversas: ${chats.length} · com não lidas: ${unreadN}${settings.dedupeOn ? ` · repetidas ignoradas: ${dupSkipped}` : ''}\n`;
+        let s = `Script v8.9 · Conversas: ${chats.length} · com não lidas: ${unreadN}${settings.dedupeOn ? ` · repetidas ignoradas: ${dupSkipped}` : ''}\n`;
         s += full ? 'Modo completo (fotos, links e formatação)' : `Modo prévia (só texto) — ${diagnose()}`;
         if (lastError) s += `\nÚltimo erro: ${lastError}`;
         statusEl.textContent = s;
@@ -4209,7 +4209,7 @@
    *   tgx-sync/epoch.json                "apagar preços" feito em qualquer computador vale para todos
    * Não vão para o repositório: chave do estoque, token do GitHub, som, velocidade da rolagem e o envio automático.
    * ------------------------------------------------------- */
-  const SY_VER = '8.8';
+  const SY_VER = '8.9';
   const SY_ROOT = 'tgx-sync';
   // configurações que acompanham você de um computador para o outro (o resto fica só em cada computador)
   const SY_KEYS = ['keywords', 'alertsOn', 'wholeWord', 'dedupeOn', 'dedupeMinutes', 'priceOn', 'minAlertOn',
@@ -5284,6 +5284,7 @@
   }
 
   async function fdTick() {
+    try { await fdWords(); } catch (e) { errlog('palavras', e); }
     if (FD.on && FD.clean && !SR.busy && SR.token && SY.repo && Date.now() - FD.lastClean >= FD_CLEAN_EVERY && Date.now() >= FR.retryAt) {
       SR.busy = true;
       try {
@@ -5453,6 +5454,62 @@
   bkLoadBtn.addEventListener('click', bkLoad);
 
   /* ---------------------------------------------------------
+   * PALAVRAS DE ALERTA: sincronização automática com a página web
+   * Arquivo no repositório privado: tgx-feed/words.json  { t, by, whole, words }
+   * Quem mudou por último vale. Na primeira conexão, junta as palavras daqui com as de lá (ninguém perde palavra).
+   * ------------------------------------------------------- */
+  const FW_PATH = 'tgx-feed/words.json';
+  const FW_EVERY = 15000;
+  let fwAt = 0, fwEtag = '', fwBusy = false;
+  const fwSnap = () => JSON.stringify(Array.isArray(settings.keywords) ? settings.keywords : []);
+  const fwRef = () => (SR.branch ? '?ref=' + encodeURIComponent(SR.branch) : '');
+  async function fdWords() {
+    if (!FD.on || fwBusy || SR.busy || !SR.token || !SY.repo) return;
+    const first = FD.kwSnap === undefined;
+    const changed = first ? (settings.keywords || []).length > 0 : fwSnap() !== FD.kwSnap;
+    if (!changed && Date.now() - fwAt < FW_EVERY) return;
+    fwBusy = true; SR.busy = true;
+    try {
+      if (!SR.checked) { const c = await syRepoCheck(); if (c.err) return; }
+      fwAt = Date.now();
+      const hdr = fwEtag && !changed ? { 'If-None-Match': fwEtag } : undefined;
+      const g = await syCall('GET', `/repos/${SY.repo}/contents/${FW_PATH}` + fwRef(), undefined, hdr);
+      if (g.status === 304) return;
+      if (g.status !== 200 && g.status !== 404) return;
+      let remote = null, sha = '';
+      if (g.status === 200) {
+        try { const j = JSON.parse(g.text); sha = j.sha || ''; fwEtag = (g.headers && g.headers.etag) || ''; remote = JSON.parse(syUnB64(j.content)); } catch (e) { remote = null; }
+      }
+      const rt = remote && syNum(remote.t) ? remote.t : 0;
+      const rwords = remote ? SY_CLEAN.keywords(remote.words) : undefined;
+      let needPush = changed || !remote;
+      if (rwords && (first || rt > (FD.kwT || 0))) {
+        let list = rwords;
+        if (changed) { // as duas pontas mudaram: junta
+          const have = new Set(list.map((w) => fold(w).s.trim()));
+          (settings.keywords || []).forEach((w) => { const f = fold(w).s.trim(); if (f && !have.has(f)) { have.add(f); list = list.concat([w]); } });
+          list = list.slice(0, 300);
+          needPush = list.length !== rwords.length;
+        } else needPush = false;
+        if (JSON.stringify(list) !== fwSnap()) {
+          settings.keywords = list; saveSettings();
+          syApplyUi(['keywords']);
+        }
+        FD.kwT = rt; FD.kwSnap = fwSnap();
+        if (!needPush) { fdSave(); return; }
+      }
+      if (needPush) {
+        if (sha) SY.own[FW_PATH] = sha;
+        const t = Date.now();
+        const r = await syPut(FW_PATH, { v: 1, t, by: SY.name || 'script', whole: !!settings.wholeWord, words: (settings.keywords || []).slice(0, 300) }, 'palavras de alerta');
+        if (r.ok) { FD.kwT = t; FD.kwSnap = fwSnap(); fwEtag = ''; }
+      }
+      fdSave();
+    } catch (e) { errlog('palavras', e); }
+    finally { fwBusy = false; SR.busy = false; sySave(); }
+  }
+
+  /* ---------------------------------------------------------
    * ABA ESCONDIDA: o navegador deixa os temporizadores da página muito lentos (até 1 vez por minuto) quando a aba
    * não está à vista. Um temporizador dentro de um Worker não é segurado: ele acorda as tarefas principais
    * enquanto a aba está escondida. Com a aba à vista, nada muda (cada tarefa só roda se já estiver atrasada).
@@ -5498,7 +5555,7 @@
     const t = (f, d = '?') => { try { const v = f(); return v === undefined ? d : v; } catch (e) { return 'erro: ' + ((e && e.message) || e); } };
     const kb = (n) => (n / 1024).toFixed(0) + ' KB';
     const L = [];
-    L.push(`Script v8.8 · ${new Date().toLocaleString('pt-BR')} · ${location.pathname}`);
+    L.push(`Script v8.9 · ${new Date().toLocaleString('pt-BR')} · ${location.pathname}`);
     L.push(`Navegador: ${navigator.userAgent}`);
     L.push('Gerenciador de scripts: ' + t(() => {
       if (typeof GM_info === 'undefined' || !GM_info) return 'GM_info indisponível';
