@@ -168,7 +168,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '3.1';
+var PAGE_VER = '3.2';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -285,6 +285,17 @@ async function listFiles() {
   }
   files.sort(function (a, b) { return a.name < b.name ? 1 : a.name > b.name ? -1 : 0; });
   return files;
+}
+// "pacote": as últimas mensagens num arquivo só, gravado pelo script (abre rápido num aparelho novo)
+async function loadPacote() {
+  try {
+    var r = await gh('/repos/' + REPO + '/contents/tgx-feed/pacote.json?ref=' + encodeURIComponent(BRANCH));
+    if (r.status !== 200 || !r.data || !r.data.content) return [];
+    var o = JSON.parse(dec.decode(fromB64(String(r.data.content).replace(/\s+/g, ''))));
+    var out = [], lim = Date.now() - 25 * 3600000;
+    (o && Array.isArray(o.msgs) ? o.msgs : []).forEach(function (m) { if (m && typeof m.u === 'string' && typeof m.t === 'number' && m.t > lim) out.push(m); });
+    return out;
+  } catch (e) { return []; }
 }
 async function loadFile(f) {
   var r = await gh('/repos/' + REPO + '/git/blobs/' + f.sha);
@@ -413,13 +424,19 @@ function addWordsFromInput() {
 async function refresh(first) {
   if (loading) return; loading = true;
   try {
+    var fresh = !!first && !order.length;
+    var pkP = fresh ? loadPacote() : null;   // aparelho novo: o pacote chega junto com a listagem e já mostra tudo
+    if (pkP) pkP.then(function (recs) {
+      if (!recs.length || !fresh || order.length) return;
+      msgsEl.textContent = ''; addRecs(recs); placeAtUnseen(); status('Carregando o restante…');
+    });
     var files = await listFiles();
     pullWords();
     pullMarks();
     pullSeen().then(function (adopted) { if (adopted && first && placed && userT < 0 && performance.now() < 25000) { placed = false; placeAtUnseen(); } });
     dropMissing(files);
     var todo = [];
-    if (first && !order.length) {
+    if (fresh) {
       var count = 0;
       for (var i = 0; i < files.length; i++) {
         if (count >= INIT_MSGS) { olderPool.push(files[i]); continue; }
@@ -434,7 +451,8 @@ async function refresh(first) {
       });
     }
     var all = [];
-    for (var j = 0; j < todo.length; j++) { var got = await loadFile(todo[j]); all = all.concat(got); }
+    for (var j = 0; j < todo.length; j += 4) { var grp = await Promise.all(todo.slice(j, j + 4).map(loadFile)); grp.forEach(function (g) { all = all.concat(g); }); }
+    if (pkP) await pkP;   // garante que o pacote já foi aplicado antes de seguir
     if (first && !order.length) { msgsEl.textContent = ''; }
     var n = addRecs(all);
     if (todo.length) saveCache();

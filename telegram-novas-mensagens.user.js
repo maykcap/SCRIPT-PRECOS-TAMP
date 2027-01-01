@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Telegram Web - Chat fixo "Novas mensagens" + Rolagem automática
 // @namespace    riasso.tools
-// @version      8.9
+// @version      9.0
 // @description  Chat fixo no topo da lista com as mensagens novas e não lidas de todas as conversas (texto, links e fotos), mais rolagem automática
 // @updateURL    https://raw.githubusercontent.com/maykcap/SCRIPT-PRECOS-TAMP/main/telegram-novas-mensagens.user.js
 // @downloadURL  https://raw.githubusercontent.com/maykcap/SCRIPT-PRECOS-TAMP/main/telegram-novas-mensagens.user.js
@@ -2383,7 +2383,7 @@
         statusEl.textContent = 'Lista de conversas não encontrada';
       } else {
         const unreadN = chats.filter((c) => c.unread > 0).length;
-        let s = `Script v8.9 · Conversas: ${chats.length} · com não lidas: ${unreadN}${settings.dedupeOn ? ` · repetidas ignoradas: ${dupSkipped}` : ''}\n`;
+        let s = `Script v9.0 · Conversas: ${chats.length} · com não lidas: ${unreadN}${settings.dedupeOn ? ` · repetidas ignoradas: ${dupSkipped}` : ''}\n`;
         s += full ? 'Modo completo (fotos, links e formatação)' : `Modo prévia (só texto) — ${diagnose()}`;
         if (lastError) s += `\nÚltimo erro: ${lastError}`;
         statusEl.textContent = s;
@@ -4209,7 +4209,7 @@
    *   tgx-sync/epoch.json                "apagar preços" feito em qualquer computador vale para todos
    * Não vão para o repositório: chave do estoque, token do GitHub, som, velocidade da rolagem e o envio automático.
    * ------------------------------------------------------- */
-  const SY_VER = '8.9';
+  const SY_VER = '9.0';
   const SY_ROOT = 'tgx-sync';
   // configurações que acompanham você de um computador para o outro (o resto fica só em cada computador)
   const SY_KEYS = ['keywords', 'alertsOn', 'wholeWord', 'dedupeOn', 'dedupeMinutes', 'priceOn', 'minAlertOn',
@@ -5017,6 +5017,8 @@
   const FD_EVERY = 8000;          // no máximo uma gravação de mensagens a cada 8 s (o GitHub limita as gravações por hora)
   const FD_KEEP = 24 * 3600000;   // o que tem mais de 24 h é apagado do GitHub
   const FD_CLEAN_EVERY = 10 * 60000;
+  const FD_PACK = 120;            // mensagens mais recentes no arquivo "pacote" (a página nova abre lendo só ele)
+  const FD_PACK_EVERY = 30000;    // o pacote é regravado no máximo a cada 30 s, e só se chegou mensagem nova
   const FD_BATCH = 15;            // mensagens por rodada
   const FD_IMG_MAX = 1024;        // lado maior da foto, em pixels
   const FD_IMG_Q = 0.72;          // qualidade do JPEG
@@ -5025,9 +5027,10 @@
     'messageEntityUrl', 'messageEntityEmail', 'messageEntityMention', 'messageEntityHashtag', 'messageEntityCashtag',
     'messageEntityBotCommand']);
 
-  const FD = Object.assign({ on: false, photos: true, people: false, clean: true, lastClean: 0, deleted: 0, cleanErr: '', q: [], open: null, sent: 0, imgs: 0, dropped: 0, okAt: 0, err: '', lastW: 0 },
+  const FD = Object.assign({ on: false, photos: true, people: false, clean: true, lastClean: 0, deleted: 0, cleanErr: '', q: [], open: null, sent: 0, imgs: 0, dropped: 0, okAt: 0, err: '', lastW: 0, recent: [], packDirty: false, packAt: 0 },
     store.get(FD_KEY, {}) || {});
   if (!Array.isArray(FD.q)) FD.q = [];
+  if (!Array.isArray(FD.recent)) FD.recent = [];
   if (!FD.open || typeof FD.open.name !== 'string' || !Array.isArray(FD.open.msgs)) FD.open = null;
   const FR = { fails: 0, retryAt: 0, force: false, msg: '' };
   const fdSave = () => store.set(FD_KEY, FD);
@@ -5176,6 +5179,18 @@
     return { ok: true };
   }
 
+  // "pacote": as últimas mensagens num arquivo só (tgx-feed/pacote.json) para a página abrir rápido num aparelho novo
+  async function fdPack() {
+    const now = Date.now();
+    FD.recent = FD.recent.filter((x) => x && x.t > now - FD_KEEP).slice(-FD_PACK);
+    if (!FD.recent.length) { FD.packDirty = false; return { ok: true }; }
+    const r = await syPut(`${FD_ROOT}/pacote.json`, { v: 1, t: now, msgs: FD.recent }, 'pacote');
+    if (r && r.ok) { FD.packDirty = false; FD.packAt = now; }
+    else FD.packAt = now - FD_PACK_EVERY + 60000; // erro: tenta de novo em ~1 min
+    return r;
+  }
+  const fdPackDue = () => FD.packDirty && Date.now() - FD.packAt >= FD_PACK_EVERY;
+
   async function fdCycle() {
     if (!SR.checked) { const c = await syRepoCheck(); if (c.err) return c; }
     const done = [];
@@ -5202,7 +5217,9 @@
       const r = await fdWrite(done);
       if (!r.ok) return r;
       FR.lastBatch = done.length;
+      FD.recent = FD.recent.concat(done).slice(-FD_PACK); FD.packDirty = true;
     }
+    if (fdPackDue()) { try { const pr = await fdPack(); if (pr && pr.err) log('envio: pacote falhou', pr.err); } catch (e) { log('envio: pacote', e); } }
     FD.lastW = Date.now();
     if (again) FR.retryAt = Date.now() + 20000;
     return { ok: true };
@@ -5293,6 +5310,12 @@
         if (r && r.err) FD.lastClean = Date.now() - FD_CLEAN_EVERY + 120000; // tenta de novo em 2 min
       } catch (e) { errlog('envio: limpeza', e); FD.cleanErr = 'erro inesperado: ' + ((e && e.message) || e); FD.lastClean = Date.now() - FD_CLEAN_EVERY + 120000; }
       finally { SR.busy = false; sySave(); fdSave(); fdPaint(); }
+    }
+    if (FD.on && !SR.busy && SR.token && SY.repo && !FD.q.length && fdPackDue() && Date.now() >= FR.retryAt) {
+      SR.busy = true;
+      try { const pr = await fdPack(); if (pr && pr.err) log('envio: pacote falhou', pr.err); } catch (e) { log('envio: pacote', e); }
+      finally { SR.busy = false; sySave(); fdSave(); }
+      return;
     }
     if (!FD.on || SR.busy || !SR.token || !SY.repo || !FD.q.length) return;
     const now = Date.now();
@@ -5555,7 +5578,7 @@
     const t = (f, d = '?') => { try { const v = f(); return v === undefined ? d : v; } catch (e) { return 'erro: ' + ((e && e.message) || e); } };
     const kb = (n) => (n / 1024).toFixed(0) + ' KB';
     const L = [];
-    L.push(`Script v8.9 · ${new Date().toLocaleString('pt-BR')} · ${location.pathname}`);
+    L.push(`Script v9.0 · ${new Date().toLocaleString('pt-BR')} · ${location.pathname}`);
     L.push(`Navegador: ${navigator.userAgent}`);
     L.push('Gerenciador de scripts: ' + t(() => {
       if (typeof GM_info === 'undefined' || !GM_info) return 'GM_info indisponível';
