@@ -89,6 +89,9 @@ button,input{font:inherit}
 ::-webkit-scrollbar-thumb{background:#223142;border-radius:6px}
 ::-webkit-scrollbar-thumb:hover{background:#34506b}
 ::-webkit-scrollbar-button{display:none;width:0;height:0}
+#fab{position:fixed;right:16px;bottom:18px;width:48px;height:48px;border-radius:50%;border:0;background:#2b7cd3;color:#fff;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.5);z-index:50;display:flex;align-items:center;justify-content:center;padding:0;opacity:.92}
+#fab:hover{opacity:1;background:#3a8be0}
+#fab[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -139,6 +142,7 @@ button,input{font:inherit}
       <button class="sbtn" id="out">Sair</button>
     </div>
   </div>
+  <button id="fab" title="Descer tudo (ir para a última mensagem)" aria-label="Descer tudo" hidden>⬇</button>
   <div id="msgs"><div class="empty">Carregando…</div></div>
 </div>
 <div id="wbox" hidden>
@@ -156,7 +160,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '2.4';
+var PAGE_VER = '2.5';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -702,7 +706,9 @@ async function pushSeen(force) {
   } catch (e) { /* ignora */ }
   finally { SYN.busy = false; }
 }
-function tickSeen() { markSeen(); countUnseen(); pushSeen(false); }
+function tickSeen() { markSeen(); countUnseen(); pushSeen(false); fabUpdate(); }
+function fabUpdate() { var f = $('#fab'); if (!f || !msgsEl) return; f.hidden = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 120; }
+function goBottom() { userT = performance.now(); msgsEl.classList.remove('onlyalerts'); var a = $('#alt'); if (a) { a.classList.remove('on'); ls('tgxp_onlyalerts', '0'); } msgsEl.scrollTop = msgsEl.scrollHeight; setTimeout(function () { msgsEl.scrollTop = msgsEl.scrollHeight; tickSeen(); }, 120); }
 function placeAtUnseen() {
   if (placed || !order.length) return;
   placed = true;
@@ -793,6 +799,8 @@ async function startApp() {
   });
   compileWords();
   $('#unr').addEventListener('click', jumpUnseen);
+  $('#fab').addEventListener('click', goBottom);
+  msgsEl.addEventListener('scroll', fabUpdate, { passive: true });
   $('#alt').addEventListener('click', function () { var on = !msgsEl.classList.contains('onlyalerts'); msgsEl.classList.toggle('onlyalerts', on); $('#alt').classList.toggle('on', on); ls('tgxp_onlyalerts', on ? '1' : '0'); });
   if (ls('tgxp_onlyalerts') === '1') { msgsEl.classList.add('onlyalerts'); $('#alt').classList.add('on'); }
   $('#wbtn').addEventListener('click', function () { $('#bar').classList.remove('open'); $('#wbox').hidden = false; paintWords(); wStatus(''); setTimeout(function () { $('#wadd').focus(); }, 50); });
