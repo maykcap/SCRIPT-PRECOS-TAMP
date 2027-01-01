@@ -165,7 +165,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '2.6';
+var PAGE_VER = '2.7';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -475,7 +475,7 @@ try { var mkv = JSON.parse(ls('tgxp_marks') || '{}'); if (mkv && Array.isArray(m
 function saveMarks() { var a = Array.from(MARKS).slice(-3000); ls('tgxp_marks', JSON.stringify({ t: MK.t, u: a })); }
 var MK_URL = function () { return '/repos/' + REPO + '/contents/tgx-feed/marks.json'; };
 function toggleMark(m) {
-  if (MARKS.has(m.u)) MARKS.delete(m.u); else MARKS.add(m.u);
+  if (MARKS.has(m.u)) MARKS.delete(m.u); else { MARKS.add(m.u); ALSEEN.add(m.u); ls('tgxp_alseen', JSON.stringify(Array.from(ALSEEN).slice(-4000))); }
   MK.t = Date.now(); MK.dirty = true; saveMarks();
   var nd = nodes.get(m.u); if (nd) paintAlert(nd, m); countAlerts(); pushMarks(false);
 }
@@ -527,10 +527,23 @@ function paintAlert(b, m) {
   if (tg) { tg.hidden = !parts.length; tg.textContent = parts.join('  ·  '); }
   if (b._mk) { b._mk.textContent = mk ? '★ Marcada' : '☆ Marcar'; b._mk.classList.toggle('on', mk); }
 }
+// alertas que você já viu na tela do 🔔 (o número ao lado do sino conta só os ainda não vistos)
+var ALSEEN = new Set();
+try { (JSON.parse(ls('tgxp_alseen') || '[]') || []).forEach(function (x) { if (typeof x === 'string') ALSEEN.add(x); }); } catch (e) { /* ignora */ }
+function markAlertsViewed() {
+  if (!msgsEl || !msgsEl.classList.contains('onlyalerts') || document.hidden) return;
+  var r0 = msgsEl.getBoundingClientRect(), ch = false;
+  nodes.forEach(function (nd, u) {
+    if (ALSEEN.has(u) || !nd.classList.contains('hit')) return;
+    var r = nd.getBoundingClientRect();
+    if (r.height > 0 && r.bottom > r0.top + 10 && r.top < r0.bottom - 10) { ALSEEN.add(u); ch = true; }
+  });
+  if (ch) { ls('tgxp_alseen', JSON.stringify(Array.from(ALSEEN).slice(-4000))); countAlerts(); }
+}
 var altT = 0;
 function countAlerts() {
   clearTimeout(altT);
-  altT = setTimeout(function () { var n = msgsEl ? msgsEl.querySelectorAll('.b.hit').length : 0; $('#alt').textContent = '🔔 ' + n; }, 150);
+  altT = setTimeout(function () { var n = 0; nodes.forEach(function (nd, u) { if (nd.classList.contains('hit') && !ALSEEN.has(u)) n++; }); $('#alt').textContent = n ? '🔔 ' + n : '🔔'; }, 150);
 }
 function repaintAlerts() { nodes.forEach(function (nd, u) { var m = msgs.get(u); if (m) paintAlert(nd, m); }); countAlerts(); }
 
@@ -767,7 +780,7 @@ async function pushSeen(force) {
   } catch (e) { /* ignora */ }
   finally { SYN.busy = false; }
 }
-function tickSeen() { markSeen(); countUnseen(); pushSeen(false); fabUpdate(); }
+function tickSeen() { markSeen(); markAlertsViewed(); countUnseen(); pushSeen(false); fabUpdate(); }
 function fabUpdate() { var f = $('#fab'); if (!f || !msgsEl) return; f.hidden = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 120; }
 function goBottom() { userT = performance.now(); msgsEl.classList.remove('onlyalerts'); var a = $('#alt'); if (a) { a.classList.remove('on'); ls('tgxp_onlyalerts', '0'); } msgsEl.scrollTop = msgsEl.scrollHeight; setTimeout(function () { msgsEl.scrollTop = msgsEl.scrollHeight; tickSeen(); }, 120); }
 function placeAtUnseen() {
@@ -862,7 +875,7 @@ async function startApp() {
   $('#unr').addEventListener('click', jumpUnseen);
   $('#fab').addEventListener('click', goBottom);
   msgsEl.addEventListener('scroll', fabUpdate, { passive: true });
-  $('#alt').addEventListener('click', function () { var on = !msgsEl.classList.contains('onlyalerts'); msgsEl.classList.toggle('onlyalerts', on); $('#alt').classList.toggle('on', on); ls('tgxp_onlyalerts', on ? '1' : '0'); });
+  $('#alt').addEventListener('click', function () { var on = !msgsEl.classList.contains('onlyalerts'); msgsEl.classList.toggle('onlyalerts', on); $('#alt').classList.toggle('on', on); ls('tgxp_onlyalerts', on ? '1' : '0'); if (on) setTimeout(markAlertsViewed, 400); });
   if (ls('tgxp_onlyalerts') === '1') { msgsEl.classList.add('onlyalerts'); $('#alt').classList.add('on'); }
   $('#wbtn').addEventListener('click', function () { $('#bar').classList.remove('open'); $('#wbox').hidden = false; paintWords(); wStatus(''); setTimeout(function () { $('#wadd').focus(); }, 50); });
   $('#wclose').addEventListener('click', function () { $('#wbox').hidden = true; });
