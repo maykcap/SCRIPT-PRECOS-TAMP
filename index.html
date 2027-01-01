@@ -177,7 +177,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '3.5';
+var PAGE_VER = '3.6';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -810,6 +810,28 @@ async function pushSeen(force) {
   } catch (e) { /* ignora */ }
   finally { SYN.busy = false; }
 }
+/* ---------- zoom / redimensionar: mantém a mesma mensagem no topo (o número de colunas muda e o conteúdo reflui) ---------- */
+var ANC = { u: '', off: 0, bottom: false, w: 0, t: 0 };
+function anchorSave(force) {
+  if (!msgsEl || !force && performance.now() - ANC.t < 90) return;
+  if (ANC.w && msgsEl.clientWidth !== ANC.w) return;   // a largura acabou de mudar: quem trata é o ResizeObserver
+  ANC.t = performance.now(); ANC.w = msgsEl.clientWidth;
+  var top = msgsEl.getBoundingClientRect().top;
+  ANC.bottom = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 40;
+  var kids = msgsEl.children;
+  for (var i = 0; i < kids.length; i++) {
+    var k = kids[i]; if (!k.classList.contains('b') || k.offsetParent === null) continue;
+    var r = k.getBoundingClientRect();
+    if (r.bottom > top + 44) { ANC.u = k.dataset.u || ''; ANC.off = r.top - top; ANC.node = k; return; }
+  }
+}
+function anchorRestore() {
+  if (!msgsEl || !ANC.node || !ANC.node.isConnected) { ANC.w = msgsEl ? msgsEl.clientWidth : 0; return; }
+  var top = msgsEl.getBoundingClientRect().top;
+  if (ANC.bottom) msgsEl.scrollTop = msgsEl.scrollHeight;
+  else msgsEl.scrollTop += ANC.node.getBoundingClientRect().top - top - ANC.off;
+  ANC.w = msgsEl.clientWidth; ANC.t = 0; userT = performance.now();
+}
 function tickSeen() { markSeen(); markAlertsViewed(); countUnseen(); pushSeen(false); fabUpdate(); }
 function fabUpdate() { var f = $('#fab'); if (!f || !msgsEl) return; f.hidden = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 120; }
 function goBottom() { userT = performance.now(); setAlertMode(false); msgsEl.scrollTop = msgsEl.scrollHeight; setTimeout(function () { msgsEl.scrollTop = msgsEl.scrollHeight; tickSeen(); }, 120); }
@@ -913,7 +935,17 @@ async function startApp() {
   compileWords();
   $('#unr').addEventListener('click', jumpUnseen);
   $('#fab').addEventListener('click', goBottom);
-  msgsEl.addEventListener('scroll', fabUpdate, { passive: true });
+  msgsEl.addEventListener('scroll', function () { fabUpdate(); anchorSave(false); }, { passive: true });
+  anchorSave(true);
+  try {
+    var rzT = 0;
+    new ResizeObserver(function () {
+      if (msgsEl.clientWidth === ANC.w) return;
+      anchorRestore();
+      clearTimeout(rzT); rzT = setTimeout(function () { anchorRestore(); anchorSave(true); }, 250);   // 2ª passada: imagens/colunas terminam de ajustar
+    }).observe(msgsEl);
+  } catch (e) { /* navegador antigo: sem ajuste */ }
+  setInterval(function () { anchorSave(false); }, 1000);
   $('#alt').addEventListener('click', function () { setAlertMode(!msgsEl.classList.contains('onlyalerts')); });
   if (ls('tgxp_onlyalerts') === '1') { msgsEl.classList.add('onlyalerts'); $('#alt').classList.add('on'); }
   $('#wbtn').addEventListener('click', function () { $('#bar').classList.remove('open'); $('#wbox').hidden = false; paintWords(); wStatus(''); setTimeout(function () { $('#wadd').focus(); }, 50); });
