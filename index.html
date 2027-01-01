@@ -96,7 +96,8 @@ button,input{font:inherit}
 #fab:hover,#fab:active{opacity:1;background:rgba(43,124,211,.75);color:#fff}
 #fab[hidden]{display:none}
 #msgs .b .from{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.mkbtn{margin-left:auto;background:transparent;border:1px solid #2f4258;color:#8aa0b6;border-radius:10px;font-size:11px;padding:1px 8px;cursor:pointer;opacity:.75}
+.b .meta{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.mkbtn{background:transparent;border:1px solid #2f4258;color:#8aa0b6;border-radius:10px;font-size:11px;padding:1px 8px;cursor:pointer;opacity:.75}
 .mkbtn:hover{opacity:1;color:#fff;border-color:#4a6a8a}
 .mkbtn.on{color:#ffd24a;border-color:#8a7a2a;opacity:1}
 .b.mk{outline:0}
@@ -168,7 +169,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '3.2';
+var PAGE_VER = '3.3';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -624,7 +625,7 @@ function bubble(m) {
   b.appendChild(from);
   var mkb = document.createElement('button'); mkb.className = 'mkbtn'; mkb.type = 'button'; mkb.textContent = '☆ Marcar'; mkb.title = 'Marcar esta mensagem como alerta (ela vai para os 🔔 de cima)';
   mkb.addEventListener('click', function (ev) { ev.stopPropagation(); toggleMark(m); });
-  from.appendChild(mkb); b._mk = mkb;
+  b._mk = mkb;
   var tag = div('hittag'); tag.hidden = true; b.appendChild(tag); b._tag = tag;
   if (m.p && m.p.l) {
     var c = ['good', 'ok', 'bad', 'new'].indexOf(m.p.c) >= 0 ? m.p.c : 'new';
@@ -644,7 +645,7 @@ function bubble(m) {
     } else if (md.l) b.appendChild(div('lbl', md.l));
   }
   if (m.x) { var tx = div('text'); tx.appendChild(renderRich(m.x, m.e)); b.appendChild(tx); }
-  b.appendChild(div('meta', fmtTime(m.t)));
+  var meta = div('meta'); meta.appendChild(mkb); var tm = document.createElement('span'); tm.textContent = fmtTime(m.t); meta.appendChild(tm); b.appendChild(meta);
   paintAlert(b, m);
   return b;
 }
