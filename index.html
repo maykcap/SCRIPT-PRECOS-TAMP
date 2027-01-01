@@ -92,6 +92,11 @@ button,input{font:inherit}
 #fab{position:fixed;right:16px;bottom:18px;width:48px;height:48px;border-radius:50%;border:0;background:#2b7cd3;color:#fff;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.5);z-index:50;display:flex;align-items:center;justify-content:center;padding:0;opacity:.92}
 #fab:hover{opacity:1;background:#3a8be0}
 #fab[hidden]{display:none}
+#msgs .b .from{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mkbtn{margin-left:auto;background:transparent;border:1px solid #2f4258;color:#8aa0b6;border-radius:10px;font-size:11px;padding:1px 8px;cursor:pointer;opacity:.75}
+.mkbtn:hover{opacity:1;color:#fff;border-color:#4a6a8a}
+.mkbtn.on{color:#ffd24a;border-color:#8a7a2a;opacity:1}
+.b.mk{outline:0}
 </style>
 </head>
 <body>
@@ -160,7 +165,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '2.5';
+var PAGE_VER = '2.6';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -407,6 +412,7 @@ async function refresh(first) {
   try {
     var files = await listFiles();
     pullWords();
+    pullMarks();
     pullSeen().then(function (adopted) { if (adopted && first && placed && userT < 0 && performance.now() < 25000) { placed = false; placeAtUnseen(); } });
     dropMissing(files);
     var todo = [];
@@ -463,11 +469,63 @@ function hitsOf(m) {
   var out = []; wre.forEach(function (o) { if (o.re.test(t)) out.push(o.w); });
   return out;
 }
+/* ---------- mensagens marcadas por você como alerta (botão ☆ na mensagem; sincroniza em tgx-feed/marks.json) ---------- */
+var MARKS = new Set(), MK = { t: 0, sha: '', dirty: false, busy: false, last: 0, failUntil: 0, ready: false };
+try { var mkv = JSON.parse(ls('tgxp_marks') || '{}'); if (mkv && Array.isArray(mkv.u)) { mkv.u.forEach(function (x) { if (typeof x === 'string' && x.length <= 80) MARKS.add(x); }); MK.t = +mkv.t || 0; } } catch (e) { /* ignora */ }
+function saveMarks() { var a = Array.from(MARKS).slice(-3000); ls('tgxp_marks', JSON.stringify({ t: MK.t, u: a })); }
+var MK_URL = function () { return '/repos/' + REPO + '/contents/tgx-feed/marks.json'; };
+function toggleMark(m) {
+  if (MARKS.has(m.u)) MARKS.delete(m.u); else MARKS.add(m.u);
+  MK.t = Date.now(); MK.dirty = true; saveMarks();
+  var nd = nodes.get(m.u); if (nd) paintAlert(nd, m); countAlerts(); pushMarks(false);
+}
+function parseMarks(r) { try { var o = JSON.parse(dec.decode(fromB64(String(r.data.content).replace(/\s+/g, '')))); if (o && Array.isArray(o.u) && typeof o.t === 'number') return { t: o.t, u: o.u.filter(function (x) { return typeof x === 'string' && x.length <= 80; }).slice(-3000) }; } catch (e) { /* ignora */ } return null; }
+function adoptMarks(o) { MARKS = new Set(o.u); MK.t = o.t; MK.dirty = false; saveMarks(); nodes.forEach(function (nd, u) { var m = msgs.get(u); if (m) paintAlert(nd, m); }); countAlerts(); }
+async function pullMarks() {
+  try {
+    var r = await gh(MK_URL() + '?ref=' + encodeURIComponent(BRANCH), { etag: true });
+    if (r.status === 404) { MK.ready = true; if (MARKS.size) MK.dirty = true; return; }
+    if (r.status !== 200 || !r.data) return;
+    MK.sha = r.data.sha || MK.sha; MK.ready = true;
+    if (r.same) { pushMarks(false); return; }
+    var o = parseMarks(r); if (!o) return;
+    if (o.t > MK.t) adoptMarks(o); else if (MK.dirty || o.t < MK.t) MK.dirty = true;
+    pushMarks(false);
+  } catch (e) { /* ignora */ }
+}
+async function pushMarks(force) {
+  if (!MK.dirty || !MK.ready || MK.busy || Date.now() < MK.failUntil) return;
+  if (!force && Date.now() - MK.last < 4000) { setTimeout(function () { pushMarks(false); }, 4200); return; }
+  MK.busy = true; MK.last = Date.now();
+  var snapT = MK.t, body = { v: 1, t: MK.t, u: Array.from(MARKS).slice(-3000) };
+  try {
+    for (var a = 0; a < 3; a++) {
+      var req = { message: 'mensagens marcadas', content: toB64(enc.encode(JSON.stringify(body))), branch: BRANCH };
+      if (MK.sha) req.sha = MK.sha;
+      var r = await gh(MK_URL(), { method: 'PUT', body: JSON.stringify(req) });
+      if (r.status === 200 || r.status === 201) { MK.sha = (r.data && r.data.content && r.data.content.sha) || ''; if (MK.t === snapT) MK.dirty = false; delete etags[MK_URL() + '?ref=' + encodeURIComponent(BRANCH)]; return; }
+      if (r.status === 409 || r.status === 422) {
+        var g = await gh(MK_URL() + '?ref=' + encodeURIComponent(BRANCH));
+        MK.sha = g.status === 200 && g.data ? g.data.sha : '';
+        var o = g.status === 200 && g.data ? parseMarks(g) : null;
+        if (o && o.t > MK.t) { adoptMarks(o); return; }
+        continue;
+      }
+      if (r.status === 403 || r.status === 404) { MK.failUntil = Date.now() + 10 * 60000; return; }
+      await new Promise(function (s2) { setTimeout(s2, 1200); });
+    }
+  } catch (e) { /* ignora */ }
+  finally { MK.busy = false; if (MK.dirty && Date.now() >= MK.failUntil) setTimeout(function () { pushMarks(false); }, 6000); }
+}
 function paintAlert(b, m) {
   var hs = hitsOf(m);
-  b.classList.toggle('hit', hs.length > 0 || !!m.hp);
-  b.classList.toggle('hp', !!m.hp && !hs.length);
-  var tg = b._tag; if (tg) { tg.hidden = !hs.length; tg.textContent = hs.length ? '🔔 ' + hs.join(', ') : ''; }
+  var mk = MARKS.has(m.u);
+  b.classList.toggle('hit', hs.length > 0 || !!m.hp || mk);
+  b.classList.toggle('hp', !!m.hp && !hs.length && !mk);
+  b.classList.toggle('mk', mk);
+  var tg = b._tag, parts = []; if (hs.length) parts.push('🔔 ' + hs.join(', ')); if (mk) parts.push('⭐ marcada por você');
+  if (tg) { tg.hidden = !parts.length; tg.textContent = parts.join('  ·  '); }
+  if (b._mk) { b._mk.textContent = mk ? '★ Marcada' : '☆ Marcar'; b._mk.classList.toggle('on', mk); }
 }
 var altT = 0;
 function countAlerts() {
@@ -530,6 +588,9 @@ function bubble(m) {
   from.textContent = m.c || '';
   if (m.s) { var sd = document.createElement('span'); sd.className = 'sd'; sd.textContent = m.s; from.appendChild(sd); }
   b.appendChild(from);
+  var mkb = document.createElement('button'); mkb.className = 'mkbtn'; mkb.type = 'button'; mkb.textContent = '☆ Marcar'; mkb.title = 'Marcar esta mensagem como alerta (ela vai para os 🔔 de cima)';
+  mkb.addEventListener('click', function (ev) { ev.stopPropagation(); toggleMark(m); });
+  from.appendChild(mkb); b._mk = mkb;
   var tag = div('hittag'); tag.hidden = true; b.appendChild(tag); b._tag = tag;
   if (m.p && m.p.l) {
     var c = ['good', 'ok', 'bad', 'new'].indexOf(m.p.c) >= 0 ? m.p.c : 'new';
