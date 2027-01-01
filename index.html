@@ -29,10 +29,12 @@ button,input{font:inherit}
 .err{color:#ff6b6b;font-size:13px;min-height:18px;margin-top:8px;white-space:pre-line}
 /* app */
 #app{position:fixed;left:0;right:0;top:0;height:100%;height:100dvh;display:flex;flex-direction:column}
-#bar{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;background:var(--head);padding:3px 10px;min-height:32px;border-bottom:1px solid var(--line)}
+#bar{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;background:rgba(23,33,43,.35);padding:3px 10px;min-height:32px;border-bottom:1px solid rgba(255,255,255,.04);opacity:.6;transition:opacity .25s}
+#bar:hover,#bar:focus-within,#bar.open{opacity:1;background:var(--head)}
 #bar .t{font-weight:700;font-size:14px;display:flex;align-items:center;gap:7px;white-space:nowrap;flex:0 0 auto}
 #bar .st{color:var(--sub);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 0}
 #bar .sp{display:none}
+#bdn{padding:3px 9px;font-size:13px;white-space:nowrap}
 #menu{padding:3px 10px;font-size:16px;line-height:1.2}
 #ctl{display:none;flex:1 0 100%;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:6px 0 4px}
 #bar.open #ctl{display:flex}
@@ -89,8 +91,8 @@ button,input{font:inherit}
 ::-webkit-scrollbar-thumb{background:#223142;border-radius:6px}
 ::-webkit-scrollbar-thumb:hover{background:#34506b}
 ::-webkit-scrollbar-button{display:none;width:0;height:0}
-#fab{position:fixed;right:16px;bottom:18px;width:48px;height:48px;border-radius:50%;border:0;background:#2b7cd3;color:#fff;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.5);z-index:50;display:flex;align-items:center;justify-content:center;padding:0;opacity:.92}
-#fab:hover{opacity:1;background:#3a8be0}
+#fab{position:fixed;right:16px;bottom:18px;width:48px;height:48px;border-radius:50%;border:0;background:rgba(43,124,211,.22);color:rgba(255,255,255,.7);font-size:22px;line-height:1;cursor:pointer;z-index:50;display:flex;align-items:center;justify-content:center;padding:0;opacity:.85;border:1px solid rgba(255,255,255,.12);transition:background .2s,opacity .2s}
+#fab:hover,#fab:active{opacity:1;background:rgba(43,124,211,.75);color:#fff}
 #fab[hidden]{display:none}
 #msgs .b .from{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .mkbtn{margin-left:auto;background:transparent;border:1px solid #2f4258;color:#8aa0b6;border-radius:10px;font-size:11px;padding:1px 8px;cursor:pointer;opacity:.75}
@@ -135,9 +137,9 @@ button,input{font:inherit}
     <span class="sp"></span>
     <button class="sbtn" id="unr" title="Mensagens ainda não vistas (toque para ir até a primeira)" hidden>✉ 0</button>
     <button class="sbtn" id="alt" title="Mostrar só as mensagens com alerta">🔔 0</button>
+    <button class="sbtn" id="bdn" title="Rolar para baixo sozinho (Ctrl+↓)">▼ Rolar</button>
     <button class="sbtn" id="menu" aria-label="Abrir o menu" title="Menu">☰</button>
     <div id="ctl">
-      <button class="sbtn" id="bdn" title="Rolar para baixo sozinho (Ctrl+↓)">▼ Rolar</button>
       <button class="sbtn" id="bup" title="Rolar para cima sozinho (Ctrl+↑)">▲ Subir</button>
       <label><input type="checkbox" id="follow"> Seguir novas</label>
       <label>Velocidade <input type="range" id="spd" min="5" max="300" step="5"><span id="spdv" class="hint"></span></label>
@@ -165,7 +167,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '2.7';
+var PAGE_VER = '3.0';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -732,7 +734,7 @@ function jumpUnseen() {
   var k = seen || { t: -1, u: '' };
   for (var i = 0; i < order.length; i++) {
     if (recAfter(msgs.get(order[i]), k)) {
-      msgsEl.classList.remove('onlyalerts'); $('#alt').classList.remove('on'); ls('tgxp_onlyalerts', '0');
+      setAlertMode(false);
       var nd = nodes.get(order[i]); if (nd) { userT = performance.now(); msgsEl.scrollTop += nd.getBoundingClientRect().top - msgsEl.getBoundingClientRect().top - 6; }
       return;
     }
@@ -782,7 +784,7 @@ async function pushSeen(force) {
 }
 function tickSeen() { markSeen(); markAlertsViewed(); countUnseen(); pushSeen(false); fabUpdate(); }
 function fabUpdate() { var f = $('#fab'); if (!f || !msgsEl) return; f.hidden = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 120; }
-function goBottom() { userT = performance.now(); msgsEl.classList.remove('onlyalerts'); var a = $('#alt'); if (a) { a.classList.remove('on'); ls('tgxp_onlyalerts', '0'); } msgsEl.scrollTop = msgsEl.scrollHeight; setTimeout(function () { msgsEl.scrollTop = msgsEl.scrollHeight; tickSeen(); }, 120); }
+function goBottom() { userT = performance.now(); setAlertMode(false); msgsEl.scrollTop = msgsEl.scrollHeight; setTimeout(function () { msgsEl.scrollTop = msgsEl.scrollHeight; tickSeen(); }, 120); }
 function placeAtUnseen() {
   if (placed || !order.length) return;
   placed = true;
@@ -807,6 +809,15 @@ function tick() {
 function followTick() {
   if (!S.follow || S.dir) return;
   if (msgsEl.scrollHeight !== lastH) { lastH = msgsEl.scrollHeight; msgsEl.scrollTo({ top: msgsEl.scrollHeight, behavior: 'smooth' }); }
+}
+// modo 🔔 (só alertas): a rolagem automática para ao entrar e volta, se estava ligada, ao sair
+var resumeScroll = false;
+function setAlertMode(on, quiet) {
+  var was = msgsEl.classList.contains('onlyalerts');
+  msgsEl.classList.toggle('onlyalerts', on); $('#alt').classList.toggle('on', on); ls('tgxp_onlyalerts', on ? '1' : '0');
+  if (on && !was) { resumeScroll = S.dir === 'down'; if (S.dir) setDir(null); }
+  else if (!on && was) { if (resumeScroll) setDir('down'); resumeScroll = false; }
+  if (on && !quiet) setTimeout(markAlertsViewed, 400);
 }
 function setDir(d) {
   S.dir = d; acc = 0;
@@ -875,7 +886,7 @@ async function startApp() {
   $('#unr').addEventListener('click', jumpUnseen);
   $('#fab').addEventListener('click', goBottom);
   msgsEl.addEventListener('scroll', fabUpdate, { passive: true });
-  $('#alt').addEventListener('click', function () { var on = !msgsEl.classList.contains('onlyalerts'); msgsEl.classList.toggle('onlyalerts', on); $('#alt').classList.toggle('on', on); ls('tgxp_onlyalerts', on ? '1' : '0'); if (on) setTimeout(markAlertsViewed, 400); });
+  $('#alt').addEventListener('click', function () { setAlertMode(!msgsEl.classList.contains('onlyalerts')); });
   if (ls('tgxp_onlyalerts') === '1') { msgsEl.classList.add('onlyalerts'); $('#alt').classList.add('on'); }
   $('#wbtn').addEventListener('click', function () { $('#bar').classList.remove('open'); $('#wbox').hidden = false; paintWords(); wStatus(''); setTimeout(function () { $('#wadd').focus(); }, 50); });
   $('#wclose').addEventListener('click', function () { $('#wbox').hidden = true; });
@@ -901,7 +912,8 @@ async function startApp() {
   setInterval(tick, 16); setInterval(followTick, 500); setInterval(tickSeen, 800);
   await loadCache();
   // no computador começa rolando sozinha; no celular (tela de toque) fica parada até você tocar em ▼ Rolar
-  if (!(window.matchMedia && matchMedia('(pointer: coarse)').matches)) setDir('down');
+  var coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+  if (!coarse) { if (ls('tgxp_onlyalerts') === '1') resumeScroll = true; else setDir('down'); }
   try { await repoInfo(); } catch (e) { if (e && e.auth) { status('Token recusado pelo GitHub. Clique em "Token" para trocar.'); } else { if (!order.length) { msgsEl.innerHTML = ''; msgsEl.appendChild(div('empty', String(e.message || e))); } status('⚠️ ' + String(e.message || e)); } return; }
   await refresh(true);
   setInterval(function () { if (!document.hidden || Date.now() - lastOk > 120000) refresh(false); status(); }, 20000);
