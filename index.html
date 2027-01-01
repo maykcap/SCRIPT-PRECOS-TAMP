@@ -29,8 +29,9 @@ button,input{font:inherit}
 .err{color:#ff6b6b;font-size:13px;min-height:18px;margin-top:8px;white-space:pre-line}
 /* app */
 #app{position:fixed;left:0;right:0;top:0;height:100%;height:100dvh;display:flex;flex-direction:column}
-#bar{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;background:rgba(23,33,43,.35);padding:3px 10px;min-height:32px;border-bottom:1px solid rgba(255,255,255,.04);opacity:.6;transition:opacity .25s}
-#bar:hover,#bar:focus-within,#bar.open{opacity:1;background:var(--head)}
+#bar{position:absolute;left:0;right:0;top:0;z-index:40;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;background:transparent;padding:3px 10px;min-height:32px;border:0;opacity:.45;transition:opacity .25s,background .25s;pointer-events:none}
+#bar>*{pointer-events:auto}
+#bar:hover,#bar:focus-within,#bar.open{opacity:1;background:rgba(23,33,43,.92)}
 #bar .t{font-weight:700;font-size:14px;display:flex;align-items:center;gap:7px;white-space:nowrap;flex:0 0 auto}
 #bar .st{color:var(--sub);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 0}
 #bar .sp{display:none}
@@ -43,7 +44,7 @@ button,input{font:inherit}
 #bar input[type=range]{width:110px}
 .sbtn{background:#243447;border:0;color:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:13px}
 .sbtn.on{background:#2b7cd3}
-#msgs{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:#0e1621}
+#msgs{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:42px 12px 10px;display:flex;flex-direction:column;gap:6px;background:#0e1621}
 .empty{margin:auto;color:var(--sub);text-align:center}
 .more{align-self:center}
 .b{position:relative;align-self:flex-start;max-width:min(560px,calc(100% - 8px));background:var(--bubble);border-radius:12px;border-bottom-left-radius:4px;padding:6px 10px;box-shadow:0 1px 2px rgba(0,0,0,.2);overflow-wrap:anywhere}
@@ -167,7 +168,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '3.0';
+var PAGE_VER = '3.1';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
