@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Telegram Web - Chat fixo "Novas mensagens" + Rolagem automática
 // @namespace    riasso.tools
-// @version      9.0
+// @version      9.1
 // @description  Chat fixo no topo da lista com as mensagens novas e não lidas de todas as conversas (texto, links e fotos), mais rolagem automática
 // @updateURL    https://raw.githubusercontent.com/maykcap/SCRIPT-PRECOS-TAMP/main/telegram-novas-mensagens.user.js
 // @downloadURL  https://raw.githubusercontent.com/maykcap/SCRIPT-PRECOS-TAMP/main/telegram-novas-mensagens.user.js
@@ -11,6 +11,7 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @connect      pessoal.riasso.com.br
 // @connect      supabase.co
 // @connect      lovable.app
 // @connect      lovableproject.com
@@ -2543,7 +2544,7 @@
       <label><input type="checkbox" id="tgx-minalert"> Avisar quando o produto estiver no menor preço já visto</label>
       <div class="hint">Os centavos não contam: só avisa se o preço for pelo menos R$ 1,00 mais barato que o menor já visto. 17,10 → 17,00 não avisa, e preço igual ao menor também não. Os produtos ficam guardados no botão 💰 do topo (separado do 🔔 das palavras). O som segue a opção "Tocar som" acima.</div>
       <div class="sep"></div>
-      <div class="ttl">📦 Estoque mínimo (Lovable)</div>
+      <div class="ttl">📦 Estoque mínimo (sistema Riasso)</div>
       <label><input type="checkbox" id="tgx-stock-on"> Criar alertas dos produtos em estoque mínimo</label>
       <input type="text" id="tgx-stock-url" placeholder="Endereço da API (https://...)" autocomplete="off" spellcheck="false">
       <input type="password" id="tgx-stock-key" placeholder="Chave da API" autocomplete="off">
@@ -4209,7 +4210,7 @@
    *   tgx-sync/epoch.json                "apagar preços" feito em qualquer computador vale para todos
    * Não vão para o repositório: chave do estoque, token do GitHub, som, velocidade da rolagem e o envio automático.
    * ------------------------------------------------------- */
-  const SY_VER = '9.0';
+  const SY_VER = '9.1';
   const SY_ROOT = 'tgx-sync';
   // configurações que acompanham você de um computador para o outro (o resto fica só em cada computador)
   const SY_KEYS = ['keywords', 'alertsOn', 'wholeWord', 'dedupeOn', 'dedupeMinutes', 'priceOn', 'minAlertOn',
@@ -5408,7 +5409,7 @@
       if (typeof v !== 'string' || v.length > 400) return undefined;
       let u = null;
       try { u = new URL(v); } catch (e) { return undefined; }
-      return u.protocol === 'https:' && /(^|\.)(supabase\.co|lovable\.app|lovableproject\.com)$/.test(u.hostname) ? v : undefined;
+      return u.protocol === 'https:' && /(^|\.)(pessoal\.riasso\.com\.br|supabase\.co|lovable\.app|lovableproject\.com)$/.test(u.hostname) ? v : undefined;
     },
     stockKey: (v) => (typeof v === 'string' && v.length <= 800 && !/\s/.test(v) ? v : undefined),
   };
