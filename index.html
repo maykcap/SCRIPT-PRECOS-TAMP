@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Novas mensagens</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f5a623'/%3E%3Cpath d='M14 48V16h8l10 18 10-18h8v32h-7V30L32 46 21 30v18z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14.08' fill='%23FFC400'/%3E%3Cg transform='translate(10.88 17.47) scale(0.4224)'%3E%3Cpath d='M10 70L0 16L28 38L50 0L72 38L100 16L90 70Z' fill='%230A0A0B' stroke='%230A0A0B' stroke-width='4' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -17,7 +17,8 @@ button,input{font:inherit}
 #login,#tokbox{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:#0e1621}
 .card{width:100%;max-width:360px;background:var(--head);border-radius:14px;padding:22px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
 .card h1{font-size:19px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
-.logo{width:34px;height:34px;border-radius:9px;background:#f5a623;display:inline-flex;align-items:center;justify-content:center;font-weight:800}
+.logo{width:34px;height:34px;display:inline-flex;flex:none}.logo svg{width:100%;height:100%;display:block}
+.marca{display:block;height:42px;width:auto;margin:0 0 16px}
 .card p{color:var(--sub);margin:0 0 14px;font-size:13px}
 .card label.f{display:block;font-size:12px;color:var(--sub);margin:10px 0 3px}
 .card input[type=text],.card input[type=password]{width:100%;padding:10px 12px;border-radius:9px;border:1px solid #2b3a4a;background:#0e1621;color:#fff}
@@ -113,7 +114,8 @@ button,input{font:inherit}
 
 <div id="login" hidden>
   <form class="card" id="lf" autocomplete="on">
-    <h1><span class="logo">M</span> Novas mensagens</h1>
+    <svg class="marca" role="img" aria-label="Riasso" viewBox="0 0 192 48"><rect width="48" height="48" rx="10.56" fill="#FFC400"/><g transform="translate(8.16 13.10) scale(0.3168)"><path d="M10 70L0 16L28 38L50 0L72 38L100 16L90 70Z" fill="#0A0A0B" stroke="#0A0A0B" stroke-width="4" stroke-linejoin="round"/></g><path fill-rule="evenodd" fill="#fff" transform="translate(55.99 4.01) scale(.13825)" d="M29 57.8H104C154 57.8 180.5 82 180.5 121C180.5 147.5 167.5 166.8 144 176.2L182.4 231.4H139.6L106.3 183.4H68.5V231.4H29ZM68.5 90.4V151H102C127 151 140 140 140 121C140 101.5 127 90.4 102 90.4ZM212.2 57.8H251.9V231.4H212.2ZM348.4 57.8H387.6L465.4 231.4H423.4L408.2 194.3H327.3L311.4 231.4H270.7ZM368 96.3L395.8 164.4H339.6ZM484.2 185.3L471 214C487 227.5 514 234.2 542 234.2C592 234.2 614.5 210 614.5 180.5C614.5 117 514 139 514 106.5C514 95.5 523.5 86.8 547 86.8C562 86.8 578.5 91 595 99.7L607.3 71C591.5 60.5 569 55.4 547.3 55.4C497.5 55.4 474.3 80 474.3 109.8C474.3 174 575 151.5 575 184C575 195 565 202.8 541.8 202.8C521 202.8 499 195.3 484.2 185.3ZM642.9 185.3L629.7 214C645.7 227.5 672.7 234.2 700.7 234.2C750.7 234.2 773.2 210 773.2 180.5C773.2 117 672.7 139 672.7 106.5C672.7 95.5 682.2 86.8 705.7 86.8C720.7 86.8 737.2 91 753.7 99.7L766 71C750.2 60.5 727.7 55.4 706 55.4C656.2 55.4 633 80 633 109.8C633 174 733.7 151.5 733.7 184C733.7 195 723.7 202.8 700.5 202.8C679.7 202.8 657.7 195.3 642.9 185.3ZM791.3 144.7A94.6 89.4 0 1 1 980.5 144.7A94.6 89.4 0 1 1 791.3 144.7ZM831.4 144.8A54.5 56 0 1 0 940.4 144.8A54.5 56 0 1 0 831.4 144.8Z"/></svg>
+    <h1>Novas mensagens</h1>
     <p>Entre para ver as mensagens.</p>
     <label class="f" for="u">Usuário</label>
     <input type="text" id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false">
@@ -140,7 +142,7 @@ button,input{font:inherit}
 
 <div id="app" hidden>
   <div id="bar">
-    <span class="t"><span class="logo" style="width:20px;height:20px;font-size:11px;border-radius:6px">M</span>Mensagens</span>
+    <span class="t"><span class="logo" style="width:22px;height:22px"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14.08" fill="#FFC400"/><g transform="translate(10.88 17.47) scale(0.4224)"><path d="M10 70L0 16L28 38L50 0L72 38L100 16L90 70Z" fill="#0A0A0B" stroke="#0A0A0B" stroke-width="4" stroke-linejoin="round"/></g></svg></span>Mensagens</span>
     <span class="st" id="st">Carregando…</span>
     <span class="sp"></span>
     <button class="sbtn" id="unr" title="Mensagens ainda não vistas (toque para ir até a primeira)" hidden>✉ 0</button>
@@ -175,7 +177,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '3.4';
+var PAGE_VER = '3.5';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
