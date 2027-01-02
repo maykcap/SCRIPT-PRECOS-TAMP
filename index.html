@@ -178,7 +178,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '3.7';
+var PAGE_VER = '3.8';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
@@ -700,6 +700,16 @@ function photoNode(path, w, h) {
   io.observe(box);
   return box;
 }
+var failedImgs = new Set();
+function retryImg(box) {
+  if (!box || !box.isConnected || box.querySelector('img') || imgQ.indexOf(box) >= 0) return;
+  var p = box.querySelector('.ph'); if (p) { p.textContent = '🖼 carregando foto…'; p.onclick = null; p.style.cursor = ''; }
+  box._miss = false; failedImgs.delete(box); queueImg(box);
+}
+function retryFailedImgs(max) { var n = 0; failedImgs.forEach(function (b) { if (n < max) { n++; retryImg(b); } }); }
+setInterval(function () { if (!document.hidden && failedImgs.size) retryFailedImgs(4); }, 45000);
+window.addEventListener('online', function () { retryFailedImgs(12); });
+document.addEventListener('visibilitychange', function () { if (!document.hidden && failedImgs.size) setTimeout(function () { retryFailedImgs(6); }, 1500); });
 function queueImg(box) { imgQ.push(box); pumpImg(); }
 function pumpImg() {
   while (imgActive < 4 && imgQ.length) {
@@ -716,18 +726,26 @@ async function loadImg(box) {
       if (hit) { url = URL.createObjectURL(await hit.blob()); imgUrls.set(path, url); }
     } catch (e) { /* ignora */ }
   }
-  for (var a = 0; a < 3 && !url; a++) {
+  var waits = [2500, 6000, 12000, 20000], nf = 0;
+  for (var a = 0; a < 5 && !url; a++) {
     try {
       var r = await gh('/repos/' + REPO + '/contents/' + path.split('/').map(encodeURIComponent).join('/') + '?ref=' + encodeURIComponent(BRANCH), { raw: true, blob: true });
       if (r.blob) {
         url = URL.createObjectURL(new Blob([r.blob], { type: 'image/jpeg' })); imgUrls.set(path, url);
         if (window.caches) { try { (await caches.open('tgxp-img')).put(imgKey(path), new Response(r.blob, { headers: { 'content-type': 'image/jpeg' } })); } catch (e) { /* ignora */ } }
       }
-      else if (r.status === 404) { await new Promise(function (s) { setTimeout(s, 8000); }); }
-      else break;
-    } catch (e) { if (e && e.auth) break; await new Promise(function (s) { setTimeout(s, 3000); }); }
+      else if (r.status === 404) { if (++nf >= 3) { box._miss = true; break; } await new Promise(function (s) { setTimeout(s, 8000); }); }   // o script ainda pode estar enviando a foto
+      else if (r.status === 401) break;
+      else await new Promise(function (s) { setTimeout(s, waits[Math.min(a, 3)] + (r.status === 403 || r.status === 429 ? 15000 : 0)); });   // rede lenta, limite do GitHub ou erro passageiro: espera e tenta de novo
+    } catch (e) { if (e && e.auth) break; await new Promise(function (s) { setTimeout(s, waits[Math.min(a, 3)]); }); }
   }
-  if (!url) { if (ph) ph.textContent = '🖼 foto indisponível'; return; }
+  if (!url) {
+    // não deixa preso: toque para tentar de novo, e a página tenta sozinha de tempos em tempos
+    var ph2 = box.querySelector('.ph') || ph;
+    if (ph2) { ph2.textContent = box._miss ? '🖼 esta foto não está no GitHub (toque para tentar de novo)' : '🖼 foto não carregou — toque para tentar de novo'; ph2.style.cursor = 'pointer'; ph2.onclick = function () { retryImg(box); }; }
+    if (!box._miss) failedImgs.add(box); return;
+  }
+  failedImgs.delete(box);
   var img = new Image(); img.alt = 'foto'; img.src = url; img.addEventListener('click', function () { window.open(url, '_blank'); });
   box.textContent = ''; box.style.aspectRatio = ''; box.appendChild(img);
 }
