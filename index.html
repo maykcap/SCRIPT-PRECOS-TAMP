@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Novas mensagens</title>
@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mensagens">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="application-name" content="Mensagens">
 <meta name="theme-color" content="#0e1621">
 <meta name="format-detection" content="telephone=no">
@@ -39,7 +39,7 @@ button,input{font:inherit}
 .err{color:#ff6b6b;font-size:13px;min-height:18px;margin-top:8px;white-space:pre-line}
 /* app */
 #app{position:fixed;left:0;right:0;top:0;height:100%;height:100dvh;display:flex;flex-direction:column}
-#bar{position:absolute;left:0;right:0;top:0;z-index:40;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;background:transparent;padding:3px 10px;min-height:32px;border:0;opacity:.45;transition:opacity .25s,background .25s;pointer-events:none}
+#bar{position:absolute;left:0;right:0;top:0;z-index:40;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;background:transparent;padding:calc(3px + env(safe-area-inset-top,0px)) calc(10px + env(safe-area-inset-right,0px)) 3px calc(10px + env(safe-area-inset-left,0px));min-height:32px;border:0;opacity:.45;transition:opacity .25s,background .25s;pointer-events:none}
 #bar>*{pointer-events:auto}
 #bar:hover,#bar:focus-within,#bar.open{opacity:1;background:rgba(23,33,43,.92)}
 #bar .t{font-weight:700;font-size:14px;display:flex;align-items:center;gap:7px;white-space:nowrap;flex:0 0 auto}
@@ -54,7 +54,7 @@ button,input{font:inherit}
 #bar input[type=range]{width:110px}
 .sbtn{background:#243447;border:0;color:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:13px}
 .sbtn.on{background:#2b7cd3}
-#msgs{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:42px 12px 10px;display:flex;flex-direction:column;gap:6px;background:#0e1621}
+#msgs{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:calc(42px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:6px;background:#0e1621}
 .empty{margin:auto;color:var(--sub);text-align:center}
 /* tela larga (ou com zoom reduzido): as mensagens ficam lado a lado, em ordem da esquerda para a direita; até 10 colunas */
 @media (min-width:860px){
@@ -109,7 +109,7 @@ button,input{font:inherit}
 ::-webkit-scrollbar-thumb{background:#223142;border-radius:6px}
 ::-webkit-scrollbar-thumb:hover{background:#34506b}
 ::-webkit-scrollbar-button{display:none;width:0;height:0}
-#fab{position:fixed;right:16px;bottom:18px;width:48px;height:48px;border-radius:50%;border:0;background:rgba(43,124,211,.22);color:rgba(255,255,255,.7);font-size:22px;line-height:1;cursor:pointer;z-index:50;display:flex;align-items:center;justify-content:center;padding:0;opacity:.85;border:1px solid rgba(255,255,255,.12);transition:background .2s,opacity .2s}
+#fab{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));width:48px;height:48px;border-radius:50%;border:0;background:rgba(43,124,211,.22);color:rgba(255,255,255,.7);font-size:22px;line-height:1;cursor:pointer;z-index:50;display:flex;align-items:center;justify-content:center;padding:0;opacity:.85;border:1px solid rgba(255,255,255,.12);transition:background .2s,opacity .2s}
 #fab:hover,#fab:active{opacity:1;background:rgba(43,124,211,.75);color:#fff}
 #fab[hidden]{display:none}
 #msgs .b .from{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -187,7 +187,7 @@ button,input{font:inherit}
 <script>
 (function () {
 'use strict';
-var PAGE_VER = '3.9';
+var PAGE_VER = '4.0';
 var USER = 'mayk';
 var SALT_PW = 'e76cfe0b4459e6b2dda0d402c351e5e4';
 var HASH_PW = '73dbe01d71cb743cb43b58c9800117fcdc91627bf3392b3d6c949f9e2f48c3f7';
