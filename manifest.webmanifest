@@ -1,6 +1,6 @@
 {
- "name": "Mensagens Riasso",
- "short_name": "Mensagens",
+ "name": "Ofertas",
+ "short_name": "Ofertas",
  "description": "Novas mensagens e ofertas",
  "start_url": "./",
  "scope": "./",
